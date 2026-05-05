@@ -1,0 +1,3099 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyReconciliation Desk — Industry</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, Fragment } = React;
+
+// ── BLOCCHI DA INSERIRE QUI SOTTO ────────────────────────────
+// ── BRAND & UTILITY ──────────────────────────────────────────
+const BRAND = {
+  name: "MTA S.p.A.",
+  color: "#0f4c81",
+  accent: "#1a73c8",
+  light: "#e8f0fa",
+  dark: "#0a3560",
+};
+const eur = v => new Intl.NumberFormat("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2}).format(v||0);
+const nowStr = () => new Date().toLocaleString("it-IT");
+const timeAgo = ts => { const s=Math.floor((Date.now()-ts)/1000); if(s<60)return s+"s fa"; if(s<3600)return Math.floor(s/60)+"m fa"; if(s<86400)return Math.floor(s/3600)+"h fa"; return Math.floor(s/86400)+"g fa"; };
+
+// ── HOOKS ────────────────────────────────────────────────────
+function useToast() {
+  const [t, setT] = useState(null);
+  const show = m => { setT(m); setTimeout(() => setT(null), 2600); };
+  return { t, show };
+}
+function useDark() {
+  const [d, setD] = useState(false);
+  const tog = () => {
+    const n = !d; setD(n);
+    document.documentElement.setAttribute("data-theme", n ? "dark" : "light");
+  };
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", d ? "dark" : "light");
+  }, [d]);
+  return [d, tog];
+}
+
+// ── STYLE HELPERS ─────────────────────────────────────────────
+const C = {
+  card:   { background:"var(--sur)", borderRadius:12, border:"1px solid var(--bor)" },
+  cardHd: { padding:"12px 16px", borderBottom:"1px solid var(--bor)", display:"flex", alignItems:"center", justifyContent:"space-between" },
+  th:     { padding:"8px 12px", textAlign:"left", fontSize:10.5, fontWeight:500, color:"var(--mut)", borderBottom:"1px solid var(--bor)", background:"var(--sur)", textTransform:"uppercase", letterSpacing:".4px", whiteSpace:"nowrap" },
+  td:     { padding:"9px 12px", borderBottom:"1px solid #f2f4f7", verticalAlign:"middle" },
+  mono:   { fontFamily:"'IBM Plex Mono',monospace", fontSize:11.5 },
+  inp:    { padding:"7px 10px", border:"1px solid var(--bor)", borderRadius:8, fontSize:12.5, fontFamily:"inherit", color:"var(--txt)", outline:"none", background:"var(--sur)", width:"100%" },
+  lbl:    { display:"block", fontSize:10.5, fontWeight:500, color:"var(--mut)", marginBottom:4, textTransform:"uppercase", letterSpacing:".3px" },
+  sel:    { padding:"5px 9px", border:"1px solid var(--bor)", borderRadius:8, fontSize:12, fontFamily:"inherit", color:"var(--txt)", background:"var(--sur)", outline:"none" },
+  btn:    (bg, col="#fff") => ({ display:"inline-flex", alignItems:"center", gap:5, padding:"6px 12px", borderRadius:8, fontSize:12, fontWeight:500, cursor:"pointer", border:"none", background:bg, color:col, fontFamily:"inherit", whiteSpace:"nowrap" }),
+  btnSm:  (bg, col="#fff") => ({ display:"inline-flex", alignItems:"center", gap:4, padding:"4px 9px", borderRadius:6, fontSize:11.5, fontWeight:500, cursor:"pointer", border:"none", background:bg, color:col, fontFamily:"inherit", whiteSpace:"nowrap" }),
+  btnOut: { display:"inline-flex", alignItems:"center", gap:5, padding:"6px 12px", borderRadius:8, fontSize:12, fontWeight:500, cursor:"pointer", background:"var(--sur)", border:"1px solid var(--bor)", color:"var(--txt)", fontFamily:"inherit" },
+  bdg:    (bg, col) => ({ display:"inline-flex", alignItems:"center", padding:"2px 7px", borderRadius:10, fontSize:11, fontWeight:500, background:bg, color:col, whiteSpace:"nowrap" }),
+};
+
+// ── MODALITÀ REVISIONE ────────────────────────────────────────
+const RUOLO_READONLY = ["Controller", "Viewer"];
+const isReadOnly = () => RUOLO_READONLY.includes(ME.ruolo);
+
+function BannerRevisione() {
+  if (!isReadOnly()) return null;
+  return (
+    <div style={{
+      position:"sticky", top:52, zIndex:49,
+      background:"linear-gradient(90deg,#fff8e1,#fef9e7)",
+      borderBottom:"2px solid #f0d080",
+      padding:"8px 22px",
+      display:"flex", alignItems:"center", gap:10,
+      fontSize:12
+    }}>
+      <span style={{fontSize:16}}>👁️</span>
+      <div>
+        <span style={{fontWeight:600, color:"#a85e00"}}>Modalità Revisione attiva</span>
+        <span style={{color:"#7d6608", marginLeft:8}}>
+          Ruolo <strong>{ME.ruolo}</strong> — visualizzazione sola lettura. Le azioni di modifica sono disabilitate.
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function BtnAzione({ onClick, style, disabled, children, readOnlyMsg }) {
+  const ro = isReadOnly();
+  const title = ro ? (readOnlyMsg || "Non disponibile in modalità revisione") : undefined;
+  return (
+    <button
+      onClick={ro ? undefined : onClick}
+      disabled={disabled || ro}
+      title={title}
+      style={{
+        ...style,
+        opacity: (disabled || ro) ? 0.45 : 1,
+        cursor:  (disabled || ro) ? "not-allowed" : "pointer",
+      }}>
+      {children}
+    </button>
+  );
+}
+
+// ── PAGINAZIONE ───────────────────────────────────────────────
+function usePager(items, pageSize=20) {
+  const [pg, setPg] = useState(1);
+  const totPg = Math.max(1, Math.ceil(items.length / pageSize));
+  const safePg = Math.min(pg, totPg);
+  const slice  = items.slice((safePg-1)*pageSize, safePg*pageSize);
+  const reset  = () => setPg(1);
+  return { slice, pg: safePg, setPg, totPg, reset, total: items.length };
+}
+
+function Pager({ pg, totPg, setPg, total, pageSize=20 }) {
+  if (totPg <= 1) return null;
+  const from = (pg-1)*pageSize+1;
+  const to   = Math.min(pg*pageSize, total);
+  return (
+    <div style={{padding:"8px 14px",borderTop:"1px solid var(--bor)",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>
+      <span style={{fontSize:11,color:"var(--mut)"}}>
+        {from}–{to} di {total}
+      </span>
+      <div style={{display:"flex",gap:4,alignItems:"center"}}>
+        <button onClick={()=>setPg(1)} disabled={pg===1}
+          style={{...C.btnSm(pg===1?"var(--bor)":"var(--sur)",pg===1?"var(--sub)":"var(--txt)"),border:"1px solid var(--bor)"}}>«</button>
+        <button onClick={()=>setPg(p=>Math.max(1,p-1))} disabled={pg===1}
+          style={{...C.btnSm(pg===1?"var(--bor)":"var(--sur)",pg===1?"var(--sub)":"var(--txt)"),border:"1px solid var(--bor)"}}>‹</button>
+        {Array.from({length:totPg},(_, i)=>i+1)
+          .filter(n=> n===1 || n===totPg || Math.abs(n-pg)<=1)
+          .reduce((acc,n,i,arr)=>{
+            if (i>0 && n-arr[i-1]>1) acc.push("…");
+            acc.push(n);
+            return acc;
+          },[])
+          .map((n,i)=> n==="…" ? (
+            <span key={`e${i}`} style={{fontSize:12,color:"var(--sub)",padding:"0 4px"}}>…</span>
+          ) : (
+            <button key={n} onClick={()=>setPg(n)}
+              style={{...C.btnSm(n===pg?BRAND.color:"var(--sur)",n===pg?"#fff":"var(--txt)"),border:`1px solid ${n===pg?BRAND.color:"var(--bor)"}`,minWidth:28,justifyContent:"center"}}>
+              {n}
+            </button>
+          ))
+        }
+        <button onClick={()=>setPg(p=>Math.min(totPg,p+1))} disabled={pg===totPg}
+          style={{...C.btnSm(pg===totPg?"var(--bor)":"var(--sur)",pg===totPg?"var(--sub)":"var(--txt)"),border:"1px solid var(--bor)"}}>›</button>
+        <button onClick={()=>setPg(totPg)} disabled={pg===totPg}
+          style={{...C.btnSm(pg===totPg?"var(--bor)":"var(--sur)",pg===totPg?"var(--sub)":"var(--txt)"),border:"1px solid var(--bor)"}}>»</button>
+      </div>
+    </div>
+  );
+}
+
+// ── BREADCRUMB ────────────────────────────────────────────────
+function Breadcrumb({ steps }) {
+  return (
+    <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:10,flexWrap:"wrap"}}>
+      {steps.map((s,i)=>(
+        <Fragment key={i}>
+          {i>0 && <span style={{fontSize:11,color:"var(--sub)"}}>›</span>}
+          {s.onClick ? (
+            <button onClick={s.onClick}
+              style={{background:"none",border:"none",cursor:"pointer",padding:0,fontSize:12,color:BRAND.accent,fontWeight:500,fontFamily:"inherit"}}>
+              {s.label}
+            </button>
+          ) : (
+            <span style={{fontSize:12,color:"var(--mut)",fontWeight:i===steps.length-1?500:400}}>
+              {s.label}
+            </span>
+          )}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+// ── SHORTCUT TASTIERA ─────────────────────────────────────────
+function useKeyboard(handlers) {
+  useEffect(() => {
+    const onKey = e => {
+      if (e.target.tagName === "INPUT"    ) return;
+      if (e.target.tagName === "TEXTAREA" ) return;
+      if (e.target.tagName === "SELECT"   ) return;
+      const h = handlers[e.key];
+      if (h) { e.preventDefault(); h(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [handlers]);
+}
+
+// ── DATE RANGE FILTER ─────────────────────────────────────────
+function parseDMY(s) {
+  if (!s) return null;
+  const p = s.split("/");
+  if (p.length !== 3) return null;
+  return new Date(parseInt(p[2]), parseInt(p[1])-1, parseInt(p[0]));
+}
+function inRange(dateStr, from, to) {
+  if (!from && !to) return true;
+  const d = parseDMY(dateStr);
+  if (!d) return true;
+  if (from && d < new Date(from)) return false;
+  if (to   && d > new Date(to))   return false;
+  return true;
+}
+function DateRangeFilter({ from, to, setFrom, setTo, label="Data" }) {
+  return (
+    <div style={{display:"flex",alignItems:"center",gap:5}}>
+      <span style={{fontSize:11,color:"var(--mut)",whiteSpace:"nowrap"}}>{label}:</span>
+      <input type="date" value={from} onChange={e=>setFrom(e.target.value)}
+        style={{...C.sel,fontSize:11,padding:"4px 7px",color:"var(--txt)",background:"var(--sur)"}}/>
+      <span style={{fontSize:11,color:"var(--sub)"}}>→</span>
+      <input type="date" value={to} onChange={e=>setTo(e.target.value)}
+        style={{...C.sel,fontSize:11,padding:"4px 7px",color:"var(--txt)",background:"var(--sur)"}}/>
+      {(from||to) && (
+        <button onClick={()=>{setFrom("");setTo("");}}
+          style={{background:"none",border:"none",color:BRAND.accent,fontSize:11,fontWeight:500,cursor:"pointer",whiteSpace:"nowrap"}}>
+          ✕
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── CSS GLOBALS ───────────────────────────────────────────────
+const GLOBAL_CSS = `
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+  :root {
+    --bg:#f0f2f5; --sur:#fff; --bor:#e2e6ea;
+    --txt:#1a2332; --mut:#6b7a8d; --sub:#99aabb; --bl:#e8f0fa;
+  }
+  [data-theme="dark"] {
+    --bg:#0f1117; --sur:#1a1d27; --bor:#2e3347;
+    --txt:#e4e8f0; --mut:#8892a4; --sub:#5a6478; --bl:#1e2d45;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'IBM Plex Sans',sans-serif; background:var(--bg); color:var(--txt); font-size:13px; line-height:1.5; -webkit-font-smoothing:antialiased; }
+  @keyframes spin { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+  tbody tr:hover { background:rgba(0,0,0,.025); }
+  [data-theme="dark"] tbody tr:hover { background:rgba(255,255,255,.04); }
+  [data-theme="dark"] thead th { background:#1e2130!important; }
+  [data-theme="dark"] tbody td { border-color:var(--bor); }
+  [data-theme="dark"] .form-inp { background:var(--sur); color:var(--txt); border-color:var(--bor); }
+`;
+
+// ── DATI — CONTI CORRENTI ─────────────────────────────────────
+const CONTI = [
+  { id:"CC001", iban:"IT60 X054 2811 1010 0000 0123 456", banca:"Intesa Sanpaolo", filiale:"Milano Centro" },
+  { id:"CC002", iban:"IT60 X010 3003 2000 0100 0203 456", banca:"UniCredit", filiale:"Torino" },
+  { id:"CC003", iban:"IT60 X062 0802 3000 0200 0123 789", banca:"BCC Milano", filiale:"Sesto S.G." },
+  { id:"CC004", iban:"IT60 X030 6909 6060 0000 0000 001", banca:"Mediobanca", filiale:"Roma" },
+  { id:"CC005", iban:"IT60 X030 6909 6060 0000 0000 002", banca:"Mediobanca", filiale:"Milano" },
+];
+
+// ── DATI — CLIENTI ────────────────────────────────────────────
+const CLIENTI = [
+  { id:"CLI001", codice:"C-10001", nome:"Stellantis Europe S.A.", piva:"IT09660760014", keywords:["STELLANTIS","FIAT","PSA"], nTemplateAP:42, nPartiteAperte:8, importoTotale:683250 },
+  { id:"CLI002", codice:"C-10002", nome:"BMW Italia S.p.A.", piva:"IT00617630155", keywords:["BMW","BAYERISCHE"], nTemplateAP:12, nPartiteAperte:3, importoTotale:186500 },
+  { id:"CLI003", codice:"C-10003", nome:"CNH Industrial Italia S.p.A.", piva:"IT00217931003", keywords:["CNH","CASE IH","NEW HOLLAND"], nTemplateAP:4, nPartiteAperte:5, importoTotale:312000 },
+  { id:"CLI004", codice:"C-10004", nome:"Leoni Wiring Systems S.r.l.", piva:"IT02345678012", keywords:["LEONI","WIRING"], nTemplateAP:2, nPartiteAperte:2, importoTotale:98000 },
+  { id:"CLI005", codice:"C-10005", nome:"Yazaki Europe Ltd.", piva:"GB123456789", keywords:["YAZAKI"], nTemplateAP:0, nPartiteAperte:1, importoTotale:45200 },
+];
+
+// ── DATI — AI TRAILS ──────────────────────────────────────────
+const TRL_STELLANTIS_NON_ASS = [
+  { s:1, e:"ok",      c:95, t:"Identificazione cliente",      d:"Keyword 'STELLANTIS' rilevata nel campo ordinante. Match anagrafica: CLI001 — Stellantis Europe S.A. (template nr.42)." },
+  { s:2, e:"ok",      c:98, t:"Ricerca Avviso di Pagamento",  d:"AP_2025_0234 trovato: importo €128.450,00 (delta 0%). Data ricezione 12/04/2025, 2 giorni prima del bonifico. Match temporale: ✓" },
+  { s:3, e:"ok",      c:97, t:"Estrazione riferimenti (OCR)", d:"OCR riuscito su AP_2025_0234 (template 42-Stellantis). Estratti: FT-2025-0891, FT-2025-0892, FT-2025-0893." },
+  { s:4, e:"warning", c:60, t:"Match partite aperte",         d:"FT-2025-0891 (€48.200 ✓), FT-2025-0892 (€51.100 ✓), FT-2025-0893: non trovata in partite aperte. Delta non coperto: €28.350." },
+  { s:5, e:"fail",    c:60, t:"Score finale e decisione",     d:"Confidenza globale 60% — sotto soglia minima 80%. Caso trasferito in 'Non associato' per gestione manuale." },
+];
+const TRL_BMW = [
+  { s:1, e:"ok",   c:92, t:"Identificazione cliente",      d:"Keyword 'BMW ITALIA' rilevata. Match anagrafica: CLI002 — BMW Italia S.p.A." },
+  { s:2, e:"fail", c:0,  t:"Ricerca Avviso di Pagamento",  d:"Nessun A.P. ricevuto da BMW Italia S.p.A. nel range ±7 giorni dall'incasso." },
+  { s:3, e:"skip", c:0,  t:"Estrazione riferimenti (OCR)", d:"Saltato — prerequisito (A.P. valido) non soddisfatto." },
+  { s:4, e:"skip", c:0,  t:"Match partite aperte",         d:"Saltato — nessun riferimento fattura disponibile." },
+  { s:5, e:"fail", c:0,  t:"Score finale e decisione",     d:"Elaborazione interrotta per assenza A.P. Stato impostato a 'Da associare A.P.'." },
+];
+const TRL_CNH = [
+  { s:1, e:"ok", c:97, t:"Identificazione cliente",      d:"Keyword 'CNH INDUSTRIAL' in ordinante. Match: CLI003 — CNH Industrial Italia S.p.A." },
+  { s:2, e:"ok", c:99, t:"Ricerca Avviso di Pagamento",  d:"AP_2025_0312 trovato il 19/04/2025. Importo €87.500 — match esatto (delta 0%)." },
+  { s:3, e:"ok", c:99, t:"Estrazione riferimenti (OCR)", d:"OCR su AP_2025_0312: FT-2025-0721 (€42.000), FT-2025-0722 (€45.500). Lettura completa." },
+  { s:4, e:"ok", c:98, t:"Match partite aperte",         d:"FT-2025-0721 → PA-2025-441 (€42.000 ✓), FT-2025-0722 → PA-2025-442 (€45.500 ✓). Totale: €87.500 = importo bonifico." },
+  { s:5, e:"ok", c:98, t:"Score finale e decisione",     d:"Confidenza globale 98% — sopra soglia 80%. ABBINATO AUTOMATICO." },
+];
+const TRL_STELLANTIS_CHIUSO = [
+  { s:1, e:"ok", c:96, t:"Identificazione cliente",      d:"Keyword 'STELLANTIS EUROPE' in ordinante. Match: CLI001 — template nr.42." },
+  { s:2, e:"ok", c:97, t:"Ricerca Avviso di Pagamento",  d:"AP_2025_0401: importo €256.800, ricezione 21/04/2025. Match esatto." },
+  { s:3, e:"ok", c:99, t:"Estrazione riferimenti (OCR)", d:"3 fatture estratte: FT-2025-0810 (€98.000), FT-2025-0811 (€88.800), FT-2025-0812 (€70.000)." },
+  { s:4, e:"ok", c:96, t:"Match partite aperte",         d:"Tutte e 3 le partite trovate. Totale: €256.800 = importo bonifico. ✓" },
+  { s:5, e:"ok", c:96, t:"Score finale e decisione",     d:"Confidenza 96% — ABBINATO AUTOMATICO. Confermato da c.gelosi il 23/04/2025 09:10." },
+];
+const TRL_LEONI = [
+  { s:1, e:"ok",         c:88, t:"Identificazione cliente",      d:"Keyword 'LEONI WIRING' in ordinante. Match: CLI004 — Leoni Wiring Systems S.r.l." },
+  { s:2, e:"processing", c:0,  t:"Ricerca Avviso di Pagamento",  d:"In elaborazione — ricerca A.P. nel range temporale ±7 giorni dall'incasso del 25/04/2025." },
+  { s:3, e:"skip",       c:0,  t:"Estrazione riferimenti (OCR)", d:"In attesa del completamento del passo 2." },
+  { s:4, e:"skip",       c:0,  t:"Match partite aperte",         d:"In attesa." },
+  { s:5, e:"processing", c:0,  t:"Score finale",                 d:"Elaborazione in corso." },
+];
+const TRL_YAZAKI = [
+  { s:1, e:"warning", c:72, t:"Identificazione cliente",      d:"Keyword 'YAZAKI EUR' parzialmente trovata. Possibile cliente: CLI005 — nessun template AP configurato." },
+  { s:2, e:"fail",    c:0,  t:"Ricerca Avviso di Pagamento",  d:"Nessun template AP disponibile per Yazaki." },
+  { s:3, e:"skip",    c:0,  t:"Estrazione riferimenti (OCR)", d:"Saltato." },
+  { s:4, e:"skip",    c:0,  t:"Match partite aperte",         d:"Saltato." },
+  { s:5, e:"fail",    c:0,  t:"Score finale e decisione",     d:"Impossibile abbinare senza template A.P. configurato. Configurare template OCR per Yazaki." },
+];
+const TRL_STELLANTIS_MAN = [
+  { s:1, e:"ok", c:95, t:"Identificazione cliente",      d:"Keyword 'STELLANTIS' in ordinante. Match: CLI001." },
+  { s:2, e:"ok", c:98, t:"Ricerca Avviso di Pagamento",  d:"AP_2025_0380: €192.000, data 22/04/2025. Match." },
+  { s:3, e:"ok", c:94, t:"Estrazione riferimenti (OCR)", d:"FT-2025-0860 (€95.000), FT-2025-0861 (€97.000). Estrazione riuscita." },
+  { s:4, e:"ok", c:94, t:"Match partite aperte",         d:"Entrambe le partite trovate. Totale: €192.000 ✓" },
+  { s:5, e:"ok", c:94, t:"Score finale e decisione",     d:"Confidenza 94% — ABBINATO AUTOMATICO. Confermato da g.taglialatela il 22/04/2025 14:30." },
+];
+
+// ── DATI — BONIFICI ───────────────────────────────────────────
+const BONIFICI_INIT = [
+  {
+    id:"BON001", dataRicezione:"14/04/2025", dataValuta:"14/04/2025",
+    clienteId:"CLI001", clienteNome:"Stellantis Europe S.A.",
+    contoId:"CC003", importo:128450, valuta:"EUR",
+    stato:"Non associato", giorniAperti:14,
+    ordinante:"STELLANTIS EUROPE SA - PAY REF 2025-04 SUPPL MTA IT",
+    avviso:"AP_2025_0234", partite:[],
+    storico:[
+      { ts:"14/04/2025 08:32", chi:"Sistema",   azione:"Bonifico importato da estratto conto BCC Milano (upload SFTP)" },
+      { ts:"14/04/2025 08:33", chi:"AI Engine", azione:"Cliente identificato: Stellantis Europe S.A. (CLI001) — Confidenza 95%" },
+      { ts:"14/04/2025 08:34", chi:"AI Engine", azione:"ATTENZIONE: FT-2025-0893 non trovata in partite aperte — delta non coperto €28.350" },
+      { ts:"14/04/2025 08:34", chi:"AI Engine", azione:"Confidenza 60% — sotto soglia. Stato: Non associato." },
+    ],
+    aiTrail: TRL_STELLANTIS_NON_ASS,
+  },
+  {
+    id:"BON002", dataRicezione:"18/04/2025", dataValuta:"18/04/2025",
+    clienteId:"CLI002", clienteNome:"BMW Italia S.p.A.",
+    contoId:"CC001", importo:43200, valuta:"EUR",
+    stato:"Da associare A.P.", giorniAperti:10,
+    ordinante:"BMW ITALIA SPA REF PAGAMENTO FORNITORI APRILE 2025",
+    avviso:null, partite:[],
+    storico:[
+      { ts:"18/04/2025 09:15", chi:"Sistema",   azione:"Bonifico importato da estratto conto Intesa Sanpaolo" },
+      { ts:"18/04/2025 09:16", chi:"AI Engine", azione:"Cliente identificato: BMW Italia S.p.A. (CLI002) — Confidenza 92%" },
+      { ts:"18/04/2025 09:16", chi:"AI Engine", azione:"Nessun A.P. ricevuto nel range ±7 giorni. Stato: Da associare A.P." },
+    ],
+    aiTrail: TRL_BMW,
+  },
+  {
+    id:"BON003", dataRicezione:"21/04/2025", dataValuta:"21/04/2025",
+    clienteId:"CLI003", clienteNome:"CNH Industrial Italia S.p.A.",
+    contoId:"CC002", importo:87500, valuta:"EUR",
+    stato:"Associato", giorniAperti:7,
+    ordinante:"CNH INDUSTRIAL ITALIA SPA ORDINE FORNITORE MTA Q1 2025",
+    avviso:"AP_2025_0312",
+    partite:[
+      { partitaId:"PA-2025-441", fattura:"FT-2025-0721", tipoDoc:"FT", importo:42000, abbinato:42000, stato:"Riconciliata" },
+      { partitaId:"PA-2025-442", fattura:"FT-2025-0722", tipoDoc:"FT", importo:45500, abbinato:45500, stato:"Riconciliata" },
+    ],
+    storico:[
+      { ts:"21/04/2025 10:02", chi:"Sistema",        azione:"Bonifico importato da estratto conto UniCredit" },
+      { ts:"21/04/2025 10:04", chi:"AI Engine",      azione:"Abbinamento automatico completato — Confidenza: 98%" },
+      { ts:"21/04/2025 11:20", chi:"g.taglialatela", azione:"Proposta confermata — dati inviati a SAP" },
+    ],
+    aiTrail: TRL_CNH,
+  },
+  {
+    id:"BON004", dataRicezione:"23/04/2025", dataValuta:"23/04/2025",
+    clienteId:"CLI001", clienteNome:"Stellantis Europe S.A.",
+    contoId:"CC003", importo:256800, valuta:"EUR",
+    stato:"Chiuso", giorniAperti:5,
+    ordinante:"STELLANTIS EUROPE SA BONIFICO MENSILE MTA 04/2025 RIF.F1789",
+    avviso:"AP_2025_0401",
+    partite:[
+      { partitaId:"PA-2025-501", fattura:"FT-2025-0810", tipoDoc:"FT", importo:98000,  abbinato:98000,  stato:"Riconciliata" },
+      { partitaId:"PA-2025-502", fattura:"FT-2025-0811", tipoDoc:"FT", importo:88800,  abbinato:88800,  stato:"Riconciliata" },
+      { partitaId:"PA-2025-503", fattura:"FT-2025-0812", tipoDoc:"FT", importo:70000,  abbinato:70000,  stato:"Riconciliata" },
+    ],
+    storico:[
+      { ts:"23/04/2025 08:45", chi:"Sistema",   azione:"Bonifico importato" },
+      { ts:"23/04/2025 08:46", chi:"AI Engine", azione:"Abbinamento automatico completato — Confidenza: 96%" },
+      { ts:"23/04/2025 09:10", chi:"c.gelosi",  azione:"Proposta confermata — dati inviati a SAP" },
+      { ts:"23/04/2025 09:11", chi:"Sistema",   azione:"Esportazione SAP completata — Rif: SAP-OUT-20250423-001" },
+    ],
+    aiTrail: TRL_STELLANTIS_CHIUSO,
+  },
+  {
+    id:"BON005", dataRicezione:"25/04/2025", dataValuta:"25/04/2025",
+    clienteId:"CLI004", clienteNome:"Leoni Wiring Systems S.r.l.",
+    contoId:"CC004", importo:31200, valuta:"EUR",
+    stato:"Importato", giorniAperti:3,
+    ordinante:"LEONI WIRING SYSTEMS SRL RIF.FT.APRILE 2025",
+    avviso:null, partite:[],
+    storico:[
+      { ts:"25/04/2025 07:30", chi:"Sistema",   azione:"Bonifico importato da estratto conto Mediobanca (upload SFTP)" },
+      { ts:"25/04/2025 07:30", chi:"AI Engine", azione:"In coda per elaborazione — priorità: normale" },
+    ],
+    aiTrail: TRL_LEONI,
+  },
+  {
+    id:"BON006", dataRicezione:"26/04/2025", dataValuta:"26/04/2025",
+    clienteId:"CLI005", clienteNome:"Yazaki Europe Ltd.",
+    contoId:"CC002", importo:45200, valuta:"EUR",
+    stato:"Non associato", giorniAperti:2,
+    ordinante:"YAZAKI EUR LTD PAYMENT MTA ITALY APRIL 2025",
+    avviso:null, partite:[],
+    storico:[
+      { ts:"26/04/2025 10:15", chi:"Sistema",   azione:"Bonifico importato" },
+      { ts:"26/04/2025 10:16", chi:"AI Engine", azione:"Match parziale cliente (72%) — nessun template AP configurato per Yazaki" },
+    ],
+    aiTrail: TRL_YAZAKI,
+  },
+  {
+    id:"BON007", dataRicezione:"22/04/2025", dataValuta:"22/04/2025",
+    clienteId:"CLI001", clienteNome:"Stellantis Europe S.A.",
+    contoId:"CC005", importo:192000, valuta:"EUR",
+    stato:"Chiuso", giorniAperti:6,
+    ordinante:"STELLANTIS EUROPE SA - SUPPL MTA PAGAMENTO 22042025",
+    avviso:"AP_2025_0380",
+    partite:[
+      { partitaId:"PA-2025-480", fattura:"FT-2025-0860", tipoDoc:"FT", importo:95000, abbinato:95000, stato:"Riconciliata" },
+      { partitaId:"PA-2025-481", fattura:"FT-2025-0861", tipoDoc:"FT", importo:97000, abbinato:97000, stato:"Riconciliata" },
+    ],
+    storico:[
+      { ts:"22/04/2025 12:00", chi:"Sistema",        azione:"Bonifico importato" },
+      { ts:"22/04/2025 12:01", chi:"AI Engine",      azione:"Abbinamento automatico — Confidenza 94%" },
+      { ts:"22/04/2025 14:30", chi:"g.taglialatela", azione:"Proposta confermata — dati inviati a SAP" },
+      { ts:"22/04/2025 14:31", chi:"Sistema",        azione:"Esportazione SAP completata — Rif: SAP-OUT-20250422-003" },
+    ],
+    aiTrail: TRL_STELLANTIS_MAN,
+  },
+];
+
+// ── DATI — AVVISI PAGAMENTO ───────────────────────────────────
+const AVVISI = [
+  { id:"AP_2025_0234", dataRicezione:"12/04/2025", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", importo:128450, stato:"Associato a bonifico", bonifico:"BON001", nFatture:3, canale:"Email" },
+  { id:"AP_2025_0312", dataRicezione:"19/04/2025", cliente:"CNH Industrial Italia S.p.A.", clienteId:"CLI003", importo:87500, stato:"Associato a bonifico", bonifico:"BON003", nFatture:2, canale:"Email" },
+  { id:"AP_2025_0380", dataRicezione:"22/04/2025", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", importo:192000, stato:"Associato a bonifico", bonifico:"BON007", nFatture:2, canale:"Email" },
+  { id:"AP_2025_0401", dataRicezione:"21/04/2025", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", importo:256800, stato:"Associato a bonifico", bonifico:"BON004", nFatture:3, canale:"Email" },
+  { id:"AP_2025_0450", dataRicezione:"27/04/2025", cliente:"BMW Italia S.p.A.", clienteId:"CLI002", importo:43200, stato:"Da associare bonifico", bonifico:null, nFatture:1, canale:"Upload manuale" },
+  { id:"AP_2025_0460", dataRicezione:"27/04/2025", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", importo:315000, stato:"Da elaborare template", bonifico:null, nFatture:0, canale:"Email" },
+  { id:"AP_2025_0470", dataRicezione:"28/04/2025", cliente:"CNH Industrial Italia S.p.A.", clienteId:"CLI003", importo:52800, stato:"Da elaborare OCR", bonifico:null, nFatture:0, canale:"Email" },
+  { id:"AP_2025_0480", dataRicezione:"28/04/2025", cliente:"Leoni Wiring Systems S.r.l.", clienteId:"CLI004", importo:31200, stato:"Da elaborare OCR", bonifico:null, nFatture:0, canale:"Upload manuale" },
+];
+
+// ── DATI — PARTITE APERTE ─────────────────────────────────────
+const PARTITE = [
+  { id:"PA-2025-441", cliente:"CNH Industrial Italia S.p.A.", clienteId:"CLI003", fattura:"FT-2025-0721", tipoDoc:"FT", dataFattura:"05/03/2025", importo:42000, importoParz:42000, stato:"Riconciliata", bonifico:"BON003" },
+  { id:"PA-2025-442", cliente:"CNH Industrial Italia S.p.A.", clienteId:"CLI003", fattura:"FT-2025-0722", tipoDoc:"FT", dataFattura:"12/03/2025", importo:45500, importoParz:45500, stato:"Riconciliata", bonifico:"BON003" },
+  { id:"PA-2025-480", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", fattura:"FT-2025-0860", tipoDoc:"FT", dataFattura:"01/04/2025", importo:95000, importoParz:95000, stato:"Riconciliata", bonifico:"BON007" },
+  { id:"PA-2025-481", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", fattura:"FT-2025-0861", tipoDoc:"FT", dataFattura:"01/04/2025", importo:97000, importoParz:97000, stato:"Riconciliata", bonifico:"BON007" },
+  { id:"PA-2025-501", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", fattura:"FT-2025-0810", tipoDoc:"FT", dataFattura:"28/03/2025", importo:98000, importoParz:98000, stato:"Riconciliata", bonifico:"BON004" },
+  { id:"PA-2025-502", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", fattura:"FT-2025-0811", tipoDoc:"FT", dataFattura:"28/03/2025", importo:88800, importoParz:88800, stato:"Riconciliata", bonifico:"BON004" },
+  { id:"PA-2025-503", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", fattura:"FT-2025-0812", tipoDoc:"FT", dataFattura:"28/03/2025", importo:70000, importoParz:70000, stato:"Riconciliata", bonifico:"BON004" },
+  { id:"PA-2025-540", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", fattura:"FT-2025-0891", tipoDoc:"FT", dataFattura:"10/04/2025", importo:48200, importoParz:0, stato:"Da riconciliare", bonifico:null },
+  { id:"PA-2025-541", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", fattura:"FT-2025-0892", tipoDoc:"FT", dataFattura:"10/04/2025", importo:51100, importoParz:0, stato:"Da riconciliare", bonifico:null },
+  { id:"PA-2025-542", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", fattura:"FT-2025-0893", tipoDoc:"ND", dataFattura:"10/04/2025", importo:29150, importoParz:0, stato:"Da riconciliare", bonifico:null },
+  { id:"PA-2025-560", cliente:"BMW Italia S.p.A.", clienteId:"CLI002", fattura:"FT-2025-0920", tipoDoc:"FT", dataFattura:"15/04/2025", importo:43200, importoParz:0, stato:"Da riconciliare", bonifico:null },
+  { id:"PA-2025-570", cliente:"CNH Industrial Italia S.p.A.", clienteId:"CLI003", fattura:"FT-2025-0930", tipoDoc:"FT", dataFattura:"18/04/2025", importo:52800, importoParz:0, stato:"Da riconciliare", bonifico:null },
+  { id:"PA-2025-580", cliente:"Leoni Wiring Systems S.r.l.", clienteId:"CLI004", fattura:"FT-2025-0940", tipoDoc:"FT", dataFattura:"20/04/2025", importo:31200, importoParz:0, stato:"Da riconciliare", bonifico:null },
+  { id:"PA-2025-590", cliente:"Yazaki Europe Ltd.", clienteId:"CLI005", fattura:"FT-2025-0950", tipoDoc:"NC", dataFattura:"22/04/2025", importo:45200, importoParz:0, stato:"Da riconciliare", bonifico:null },
+  { id:"PA-2025-600", cliente:"BMW Italia S.p.A.", clienteId:"CLI002", fattura:"FT-2025-0960", tipoDoc:"FT", dataFattura:"25/04/2025", importo:99000, importoParz:0, stato:"Da riconciliare", bonifico:null },
+  { id:"PA-2025-610", cliente:"Stellantis Europe S.A.", clienteId:"CLI001", fattura:"FT-2025-0970", tipoDoc:"FT", dataFattura:"25/04/2025", importo:315000, importoParz:0, stato:"Da riconciliare", bonifico:null },
+];
+
+// ── DATI — ESPORTAZIONI SAP ───────────────────────────────────
+const ESPORTAZIONI = [
+  { id:"SAP-OUT-20250423-001", bonifico:"BON004", cliente:"Stellantis Europe S.A.", importo:256800, dataInvio:"23/04/2025 09:11", stato:"Completato", rifSAP:"SAP-2025-123401", nPartite:3, chiavi:"05/15 cliente · 40/50 c.gen." },
+  { id:"SAP-OUT-20250422-003", bonifico:"BON007", cliente:"Stellantis Europe S.A.", importo:192000, dataInvio:"22/04/2025 14:31", stato:"Completato", rifSAP:"SAP-2025-123389", nPartite:2, chiavi:"05/15 cliente · 40/50 c.gen." },
+  { id:"SAP-OUT-20250421-001", bonifico:"BON003", cliente:"CNH Industrial Italia S.p.A.", importo:87500, dataInvio:"21/04/2025 11:22", stato:"Completato", rifSAP:"SAP-2025-123301", nPartite:2, chiavi:"05/15 cliente · 40/50 c.gen." },
+  { id:"SAP-OUT-20250420-002", bonifico:"BON005", cliente:"Leoni Wiring Systems S.r.l.", importo:31200, dataInvio:"20/04/2025 16:05", stato:"Fallito", rifSAP:null, nPartite:0, chiavi:"—", errore:"Conto cliente su Nota debito non definito" },
+];
+
+// ── DATI — UTENTI ─────────────────────────────────────────────
+const UTENTI_INIT = [
+  { id:"U001", nome:"Giuseppina", cognome:"Taglialatela", email:"g.taglialatela@mta.it", ruolo:"Admin",    gruppo:"MTA Admin",    attivo:true,  last:"28/04/2025 09:12" },
+  { id:"U002", nome:"Corinne",    cognome:"Gelosi",       email:"c.gelosi@mta.it",       ruolo:"Operatore", gruppo:"Finance",      attivo:true,  last:"28/04/2025 08:55" },
+  { id:"U003", nome:"Marco",      cognome:"Bianchi",      email:"m.bianchi@mta.it",      ruolo:"Operatore", gruppo:"Finance",      attivo:true,  last:"27/04/2025 17:30" },
+  { id:"U004", nome:"Sara",       cognome:"Moretti",      email:"s.moretti@mta.it",      ruolo:"Viewer",    gruppo:"Controller",   attivo:false, last:"10/03/2025 11:00" },
+  { id:"U005", nome:"Elisa",      cognome:"Rustichelli",  email:"e.rustichelli@digtechs.com", ruolo:"Admin", gruppo:"DTAdmin",   attivo:true,  last:"28/04/2025 07:00" },
+];
+
+// ── DATI — NOTIFICHE ──────────────────────────────────────────
+const NOTIF_INIT = [
+  { id:"N001", ts:Date.now()-1800000,  tipo:"bonifico",  tit:"Bonifico non abbinato — 14 giorni", corp:"BON001 Stellantis €128.450 — gestione urgente", read:false, pg:"bonifici" },
+  { id:"N002", ts:Date.now()-3600000,  tipo:"avviso",    tit:"3 nuovi Avvisi Pagamento",           corp:"Da Stellantis, CNH e Leoni — OCR in corso",    read:false, pg:"avvisi" },
+  { id:"N003", ts:Date.now()-86400000, tipo:"sap",       tit:"Esportazione SAP completata",        corp:"BON004 Stellantis €256.800 — SAP-2025-123401", read:true,  pg:"esportazione" },
+];
+
+// ── DATI — UTENTE LOGGATO ─────────────────────────────────────
+const ME = {
+  username:"g.taglialatela@mta.it",
+  nome:"Giuseppina", cognome:"Taglialatela",
+  email:"g.taglialatela@mta.it",
+  ruolo:"Admin", gruppo:"MTA Admin",
+  ultimoAccesso:"28/04/2025 09:12",
+};
+// ── STATO BADGE ───────────────────────────────────────────────
+function SBadge({ s }) {
+  const m = {
+    "Associato a bonifico":  ["#e6f4ea","#1a6b2e"],
+    "Associato":             ["#e6f4ea","#1a6b2e"],
+    "Riconciliata":          ["#e6f4ea","#1a6b2e"],
+    "Chiuso":                ["#e6f4ea","#1a6b2e"],
+    "Completato":            ["#e6f4ea","#1a6b2e"],
+    "Attivo":                ["#e6f4ea","#1a6b2e"],
+    "Da associare A.P.":     ["#fff8e1","#a85e00"],
+    "Da associare bonifico": ["#fff8e1","#a85e00"],
+    "Parzialmente riconciliata": ["#fff8e1","#a85e00"],
+    "Non associato":         ["#fce8e8","#b71c1c"],
+    "Fallito":               ["#fce8e8","#b71c1c"],
+    "Alta":                  ["#fce8e8","#b71c1c"],
+    "Da elaborare OCR":      ["#e3eefe","#1549a0"],
+    "Da riconciliare":       ["#e3eefe","#1549a0"],
+    "Importato":             ["#e3eefe","#1549a0"],
+    "Da elaborare template": ["#f0e8fc","#6418a0"],
+    "Media":                 ["#fff8e1","#a85e00"],
+    "Disabilitato":          ["#f1f3f5","#6b7a8d"],
+    "Admin":                 ["#e3eefe","#1549a0"],
+    "Operatore":             ["#e6f4ea","#1a6b2e"],
+    "Controller":            ["#f1f3f5","#6b7a8d"],
+    "Viewer":                ["#f1f3f5","#6b7a8d"],
+  };
+  const [bg, col] = m[s] || ["#f1f3f5","#6b7a8d"];
+  return <span style={C.bdg(bg, col)}>{s}</span>;
+}
+
+// ── CONF BAR ──────────────────────────────────────────────────
+function ConfBar({ val }) {
+  const col = val >= 85 ? "#1a6b2e" : val >= 60 ? "#a85e00" : "#b71c1c";
+  return (
+    <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+      <div style={{ width:56, height:5, borderRadius:3, background:"var(--bor)" }}>
+        <div style={{ width:`${val}%`, height:"100%", borderRadius:3, background:col }} />
+      </div>
+      <span style={{ ...C.mono, fontSize:11, fontWeight:600, color:col }}>{val}%</span>
+    </div>
+  );
+}
+
+// ── FLD ───────────────────────────────────────────────────────
+function Fld({ label, value }) {
+  return (
+    <div>
+      <div style={C.lbl}>{label}</div>
+      <div style={{ fontSize:12.5, ...C.mono, color:"var(--txt)" }}>{value || "—"}</div>
+    </div>
+  );
+}
+
+// ── AI TRAIL ──────────────────────────────────────────────────
+function AiTrail({ trail }) {
+  const ico = { ok:"✅", warning:"⚠️", fail:"❌", skip:"⏭️", processing:"⏳" };
+  const bg  = { ok:"#f0faf4", warning:"#fffbf0", fail:"#fff5f5", skip:"#fafbfc", processing:"#f0f5ff" };
+  const bc  = { ok:"#b2dfc4", warning:"#f0d080",  fail:"#f0b4b4", skip:"#e2e6ea", processing:"#bbd0f8" };
+  const cc  = { ok:"#1a6b2e", warning:"#a85e00",  fail:"#b71c1c", skip:"#6b7a8d", processing:"#1549a0" };
+  return (
+    <div>
+      <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:10, padding:"8px 12px", background:"linear-gradient(135deg,#e8f0fa,#f0f5ff)", borderRadius:8, border:"1px solid #c5d8f8" }}>
+        <span style={{ fontSize:16 }}>🤖</span>
+        <div>
+          <div style={{ fontSize:12, fontWeight:600, color:BRAND.color }}>Audit Trail — Ragionamento AI</div>
+          <div style={{ fontSize:10.5, color:"var(--mut)" }}>Traccia immutabile del processo di abbinamento automatico.</div>
+        </div>
+      </div>
+      {trail.map(step => (
+        <div key={step.s} style={{ border:`1px solid ${bc[step.e]||"#e2e6ea"}`, borderRadius:8, padding:"10px 13px", marginBottom:6, background:bg[step.e]||"#fafbfc" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+            <span style={{ fontSize:13, width:20, textAlign:"center" }}>{ico[step.e] || "•"}</span>
+            <span style={{ fontWeight:600, fontSize:12, flex:1 }}>Step {step.s} — {step.t}</span>
+            {step.c > 0 && (
+              <span style={{ ...C.mono, fontSize:11, fontWeight:600, padding:"1px 6px", borderRadius:10, background:cc[step.e]||"#6b7a8d", color:"#fff" }}>{step.c}%</span>
+            )}
+          </div>
+          <div style={{ marginTop:5, color:"var(--mut)", lineHeight:1.5, fontSize:11.5 }}>{step.d}</div>
+        </div>
+      ))}
+      <div style={{ fontSize:10.5, color:"var(--sub)", marginTop:8, padding:"6px 8px", background:"#fafbfc", borderRadius:4, border:"1px solid var(--bor)" }}>
+        🔒 Audit trail immutabile · Generato automaticamente dal motore AI
+      </div>
+    </div>
+  );
+}
+
+// ── NOTIF BELL ────────────────────────────────────────────────
+function NotifBell({ notifs, setNotifs, setPage }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef();
+  useEffect(() => {
+    const fn = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", fn);
+    return () => document.removeEventListener("mousedown", fn);
+  }, []);
+  const unread = notifs.filter(n => !n.read).length;
+  const ico = t => t === "bonifico" ? "💳" : t === "avviso" ? "📧" : "📤";
+  const click = n => {
+    setNotifs(notifs.map(x => x.id === n.id ? { ...x, read:true } : x));
+    setPage(n.pg);
+    setOpen(false);
+  };
+  return (
+    <div ref={ref} style={{ position:"relative" }}>
+      <button onClick={() => setOpen(!open)}
+        style={{ background:"none", border:"none", cursor:"pointer", padding:6, borderRadius:8, color:"var(--mut)", fontSize:18, position:"relative", display:"flex", alignItems:"center" }}>
+        🔔
+        {unread > 0 && (
+          <span style={{ position:"absolute", top:-2, right:-2, background:"#dc3545", color:"#fff", fontSize:9, fontWeight:700, minWidth:15, height:15, borderRadius:8, display:"flex", alignItems:"center", justifyContent:"center" }}>
+            {unread}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div style={{ position:"absolute", right:0, top:"calc(100% + 6px)", ...C.card, width:300, zIndex:400, overflow:"hidden", boxShadow:"0 8px 28px rgba(0,0,0,.14)" }}>
+          <div style={{ padding:"10px 14px", borderBottom:"1px solid var(--bor)", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+            <span style={{ fontSize:12.5, fontWeight:500 }}>Notifiche</span>
+            {unread > 0 && (
+              <button onClick={() => { setNotifs(notifs.map(n => ({ ...n, read:true }))); setOpen(false); }}
+                style={{ background:"none", border:"none", color:BRAND.accent, fontSize:11, fontWeight:500, cursor:"pointer" }}>
+                Tutte lette
+              </button>
+            )}
+          </div>
+          {notifs.map(n => (
+            <div key={n.id} onClick={() => click(n)}
+              style={{ padding:"9px 14px", borderBottom:"1px solid var(--bor)", cursor:"pointer", background:n.read ? "transparent" : "#f7f9ff", borderLeft:n.read ? "3px solid transparent" : `3px solid ${BRAND.color}` }}>
+              <div style={{ display:"flex", gap:8, alignItems:"flex-start" }}>
+                <span style={{ fontSize:16, flexShrink:0 }}>{ico(n.tipo)}</span>
+                <div style={{ flex:1, minWidth:0 }}>
+                  <div style={{ fontSize:12, fontWeight:n.read ? 400 : 600 }}>{n.tit}</div>
+                  <div style={{ fontSize:11, color:"var(--mut)", marginTop:1, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{n.corp}</div>
+                  <div style={{ fontSize:10, color:"var(--sub)", marginTop:2 }}>{timeAgo(n.ts)}</div>
+                </div>
+                {!n.read && <div style={{ width:7, height:7, borderRadius:"50%", background:BRAND.accent, flexShrink:0, marginTop:4 }} />}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── USER MENU ─────────────────────────────────────────────────
+function UserMenu({ onLogout, setPage }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef();
+  useEffect(() => {
+    const fn = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", fn);
+    return () => document.removeEventListener("mousedown", fn);
+  }, []);
+  const ini = `${ME.nome[0]}${ME.cognome[0]}`;
+  return (
+    <div ref={ref} style={{ position:"relative" }}>
+      <button onClick={() => setOpen(!open)}
+        style={{ background:"none", border:"none", cursor:"pointer", display:"flex", alignItems:"center", gap:7, padding:"4px 8px", borderRadius:8, fontFamily:"inherit", fontSize:12.5, fontWeight:500, color:"var(--txt)" }}>
+        <div style={{ width:30, height:30, borderRadius:"50%", background:BRAND.color, color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:600, flexShrink:0 }}>{ini}</div>
+        <span style={{ maxWidth:120, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{ME.nome} {ME.cognome}</span>
+        <span style={{ fontSize:10, color:"var(--sub)" }}>▾</span>
+      </button>
+      {open && (
+        <div style={{ position:"absolute", right:0, top:"calc(100% + 6px)", ...C.card, minWidth:180, zIndex:400, overflow:"hidden", boxShadow:"0 4px 20px rgba(0,0,0,.13)" }}>
+          <div style={{ padding:"10px 14px", borderBottom:"1px solid var(--bor)" }}>
+            <div style={{ fontSize:12, fontWeight:600 }}>{ME.nome} {ME.cognome}</div>
+            <div style={{ fontSize:11, color:"var(--mut)", marginTop:1 }}>{ME.ruolo} · {ME.gruppo}</div>
+          </div>
+          {[["👤","Profilo","profilo"],["🔑","Cambia Password","cambio-pwd"],["❓","FAQ","faq"]].map(([ic,lb,pg]) => (
+            <div key={pg} onClick={() => { setPage(pg); setOpen(false); }}
+              style={{ display:"flex", alignItems:"center", gap:8, padding:"9px 14px", fontSize:12.5, cursor:"pointer", color:"var(--txt)" }}>
+              {ic} {lb}
+            </div>
+          ))}
+          <div style={{ height:1, background:"var(--bor)", margin:"4px 0" }} />
+          <div onClick={onLogout}
+            style={{ display:"flex", alignItems:"center", gap:8, padding:"9px 14px", fontSize:12.5, cursor:"pointer", color:"#b71c1c" }}>
+            ← Esci
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── LOGIN ─────────────────────────────────────────────────────
+function Login({ onLogin }) {
+  const [user, setUser] = useState("");
+  const [pass, setPass] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState("");
+
+  const submit = () => {
+    if (!user || !pass) { setErr("Inserisci email e password."); return; }
+    setErr(""); setLoading(true);
+    setTimeout(() => { setLoading(false); onLogin(); }, 900);
+  };
+
+  return (
+    <div style={{minHeight:"100vh",background:`linear-gradient(135deg,${BRAND.dark} 0%,${BRAND.color} 60%,#0d4a7a 100%)`,display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"'IBM Plex Sans',sans-serif"}}>
+      <style>{GLOBAL_CSS}</style>
+      <div style={{width:380,background:"#fff",borderRadius:16,boxShadow:"0 24px 80px rgba(0,0,0,.28)",overflow:"hidden"}}>
+        <div style={{background:`linear-gradient(135deg,${BRAND.color},${BRAND.dark})`,padding:"28px 28px 22px",textAlign:"center"}}>
+          <div style={{width:52,height:52,background:"rgba(255,255,255,.12)",borderRadius:14,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 12px",fontSize:24}}>🏭</div>
+          <div style={{fontSize:18,fontWeight:700,color:"#fff",letterSpacing:"-.3px"}}>{BRAND.name}</div>
+          <div style={{fontSize:12,color:"rgba(255,255,255,.6)",marginTop:4,letterSpacing:".5px"}}>AI RECONCILIATION DESK · INDUSTRY</div>
+        </div>
+        <div style={{padding:"24px 28px"}}>
+          <div style={{marginBottom:14}}>
+            <label style={C.lbl}>Email aziendale</label>
+            <input
+              type="email" value={user} onChange={e=>setUser(e.target.value)}
+              onKeyDown={e=>e.key==="Enter"&&submit()}
+              placeholder="nome.cognome@mta.it"
+              style={{...C.inp,marginTop:4}}
+            />
+          </div>
+          <div style={{marginBottom:err?10:16}}>
+            <label style={C.lbl}>Password</label>
+            <input
+              type="password" value={pass} onChange={e=>setPass(e.target.value)}
+              onKeyDown={e=>e.key==="Enter"&&submit()}
+              placeholder="••••••••"
+              style={{...C.inp,marginTop:4}}
+            />
+          </div>
+          {err && <div style={{fontSize:11.5,color:"#b71c1c",marginBottom:12,padding:"6px 10px",background:"#fce8e8",borderRadius:6}}>{err}</div>}
+          <button onClick={submit} disabled={loading}
+            style={{...C.btn(loading?`${BRAND.color}99`:BRAND.color),width:"100%",justifyContent:"center",padding:"10px 16px",fontSize:13.5,marginBottom:10,cursor:loading?"not-allowed":"pointer"}}>
+            {loading ? "Accesso in corso…" : "Accedi"}
+          </button>
+          <div style={{fontSize:11,color:"#6b7a8d",textAlign:"center"}}>
+            Demo · qualsiasi credenziale · <span style={{color:BRAND.accent,cursor:"pointer"}}>Password dimenticata?</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── SIDEBAR ───────────────────────────────────────────────────
+function Sidebar({ active, setActive, badges }) {
+  const nav = [
+    { sec:"Overview" },
+    { key:"dashboard",    icon:"⊞",  label:"Dashboard" },
+    { sec:"Riconciliazione" },
+    { key:"bonifici",     icon:"💳", label:"Ricerca Bonifici",        badge:badges.daGestire },
+    { key:"avvisi",       icon:"📧", label:"Avvisi di Pagamento",     badge:badges.avvisiPendenti },
+    { key:"partite",      icon:"📂", label:"Partite Aperte",          badge:badges.partite },
+    { sec:"Contabilità" },
+    { key:"esportazione", icon:"📤", label:"Esportazione SAP" },
+    { sec:"Anagrafiche" },
+    { key:"clienti",      icon:"🏢", label:"Clienti" },
+    { sec:"Upload" },
+    { key:"upload",       icon:"⬆️", label:"Upload Documenti" },
+    { sec:"Sistema" },
+    { key:"utenti",       icon:"👥", label:"Amministrazione Utenti" },
+    { key:"regole",       icon:"⚙️", label:"Regole Matching" },
+    { key:"storico",      icon:"📋", label:"Storico Globale" },
+  ];
+
+  return (
+    <aside style={{width:242,background:BRAND.dark,display:"flex",flexDirection:"column",position:"fixed",top:0,left:0,height:"100vh",zIndex:100,overflowY:"auto"}}>
+      <div onClick={()=>setActive("dashboard")} style={{padding:"18px 16px 14px",borderBottom:"1px solid rgba(255,255,255,.1)",cursor:"pointer"}}>
+        <div style={{fontSize:14,fontWeight:700,color:"#fff",letterSpacing:"-.3px"}}>{BRAND.name}</div>
+        <div style={{fontSize:9,color:"rgba(255,255,255,.28)",letterSpacing:"1px",textTransform:"uppercase",marginTop:4}}>AI Reconciliation Desk</div>
+        <div style={{fontSize:9,color:"rgba(255,255,255,.2)",letterSpacing:".8px",marginTop:2}}>Industry v1.0</div>
+      </div>
+      <nav style={{flex:1,paddingBottom:8}}>
+        {nav.map(it => it.sec ? (
+          <div key={it.sec} style={{padding:"12px 16px 3px",fontSize:9,fontWeight:500,color:"rgba(255,255,255,.28)",letterSpacing:"1px",textTransform:"uppercase"}}>{it.sec}</div>
+        ) : (
+          <div key={it.key} onClick={()=>setActive(it.key)}
+            style={{display:"flex",alignItems:"center",gap:9,padding:"7px 16px",cursor:"pointer",fontSize:12.5,color:active===it.key?"#fff":"rgba(255,255,255,.62)",background:active===it.key?"rgba(255,255,255,.13)":"transparent",borderLeft:`3px solid ${active===it.key?BRAND.accent:"transparent"}`,transition:"all .15s",userSelect:"none"}}>
+            <span style={{width:16,textAlign:"center",fontSize:13,opacity:.8,flexShrink:0}}>{it.icon}</span>
+            <span style={{flex:1}}>{it.label}</span>
+            {it.badge > 0 && (
+              <span style={{background:"rgba(200,60,60,.95)",color:"#fff",fontSize:10,fontWeight:600,padding:"1px 6px",borderRadius:10,minWidth:18,textAlign:"center"}}>{it.badge}</span>
+            )}
+          </div>
+        ))}
+      </nav>
+      <div style={{padding:"12px 16px",borderTop:"1px solid rgba(255,255,255,.1)"}}>
+        <div style={{color:"rgba(255,255,255,.25)",fontSize:10}}>Demo · dati sintetici aprile 2025</div>
+      </div>
+    </aside>
+  );
+}
+
+// ── TOPBAR ────────────────────────────────────────────────────
+const PAGE_TITLES = {
+  dashboard:    "Dashboard",
+  bonifici:     "Ricerca Bonifici",
+  avvisi:       "Avvisi di Pagamento",
+  partite:      "Partite Aperte",
+  esportazione: "Esportazione SAP",
+  clienti:      "Anagrafiche Cliente",
+  upload:       "Upload Documenti",
+  utenti:       "Amministrazione Utenti",
+  regole:       "Regole Matching",
+  storico:      "Storico Globale",
+  profilo:      "Profilo Utente",
+  "cambio-pwd": "Cambio Password",
+  faq:          "FAQ",
+};
+
+function Topbar({ page, onLogout, setPage, notifs, setNotifs, dark, togDark }) {
+  const [sftp, setSftp] = useState({
+    ultimo:  "05/04/2025 06:00",
+    stato:   "ok",      // "ok" | "sync" | "error"
+    conti:   ["Intesa Sanpaolo","UniCredit","BCC Milano"],
+  });
+
+  // Simula sync ogni 45 secondi (demo)
+  useEffect(()=>{
+    const id = setInterval(()=>{
+      setSftp(s=>({...s, stato:"sync"}));
+      setTimeout(()=>{
+        setSftp(s=>({
+          ...s,
+          stato:  "ok",
+          ultimo: new Date().toLocaleString("it-IT",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}),
+        }));
+      }, 2200);
+    }, 45000);
+    return ()=>clearInterval(id);
+  }, []);
+
+  const sftpCol   = sftp.stato==="ok"?"#1a6b2e":sftp.stato==="sync"?"#a85e00":"#b71c1c";
+  const sftpBg    = sftp.stato==="ok"?"#e6f4ea":sftp.stato==="sync"?"#fff8e1":"#fce8e8";
+  const sftpIco   = sftp.stato==="ok"?"✅":sftp.stato==="sync"?"🔄":"❌";
+  const sftpLabel = sftp.stato==="ok"?"SFTP OK":sftp.stato==="sync"?"Sincronizzazione…":"SFTP Error";
+
+  return (
+    <div style={{height:52,background:"var(--sur)",borderBottom:"1px solid var(--bor)",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 22px",position:"sticky",top:0,zIndex:50,gap:12}}>
+      {/* Sinistra: titolo pagina */}
+      <div style={{minWidth:0}}>
+        <div style={{fontSize:14,fontWeight:500,color:"var(--txt)",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
+          {PAGE_TITLES[page]||page}
+        </div>
+        <div style={{fontSize:11,color:"var(--mut)",marginTop:1,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+          <span>{BRAND.name} · AI Reconciliation Desk</span>
+          <span style={{color:"var(--sub)"}}>·</span>
+          {/* Badge SAP */}
+          <span style={{fontSize:10,color:BRAND.accent,background:BRAND.light,padding:"1px 6px",borderRadius:8,border:`1px solid ${BRAND.accent}33`,whiteSpace:"nowrap"}}>
+            ⚡ SAP Connected
+          </span>
+          {/* Badge SFTP */}
+          <span style={{fontSize:10,color:sftpCol,background:sftpBg,padding:"1px 6px",borderRadius:8,border:`1px solid ${sftpCol}33`,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:3}}
+            title={`Ultimo import: ${sftp.ultimo} · Conti: ${sftp.conti.join(", ")}`}>
+            <span style={{display:"inline-block",animation:sftp.stato==="sync"?"spin .8s linear infinite":undefined}}>
+              {sftpIco}
+            </span>
+            {sftpLabel}
+            <span style={{color:"var(--sub)",marginLeft:2}}>· {sftp.ultimo}</span>
+          </span>
+        </div>
+      </div>
+
+      {/* Destra: controlli */}
+      <div style={{display:"flex",gap:6,alignItems:"center",flexShrink:0}}>
+        <button onClick={togDark}
+          style={{background:"none",border:"none",cursor:"pointer",padding:"5px 8px",borderRadius:8,fontSize:17,color:"var(--mut)"}}>
+          {dark?"☀️":"🌙"}
+        </button>
+        <NotifBell notifs={notifs} setNotifs={setNotifs} setPage={setPage}/>
+        <UserMenu onLogout={onLogout} setPage={setPage}/>
+      </div>
+    </div>
+  );
+}
+// ── PLACEHOLDER ───────────────────────────────────────────────
+function Placeholder({ page }) {
+  return (
+    <div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",minHeight:320,gap:12,color:"var(--mut)"}}>
+      <div style={{fontSize:36}}>🚧</div>
+      <div style={{fontSize:14,fontWeight:500,color:"var(--txt)"}}>Sezione in costruzione</div>
+      <div style={{fontSize:12,color:"var(--mut)"}}>«{PAGE_TITLES[page]||page}» sarà disponibile nel prossimo blocco.</div>
+    </div>
+  );
+}
+
+// ── DASHBOARD ─────────────────────────────────────────────────
+function Dashboard({ setPage, bonifici, onOpen }) {
+  const tot       = bonifici.length;
+  const chiusi    = bonifici.filter(b=>b.stato==="Chiuso").length;
+  const associati = bonifici.filter(b=>b.stato==="Associato").length;
+  const daGest    = bonifici.filter(b=>["Non associato","Da associare A.P.","Importato"].includes(b.stato)).length;
+  const impTot    = bonifici.reduce((s,b)=>s+b.importo,0);
+  const impChiusi = bonifici.filter(b=>b.stato==="Chiuso").reduce((s,b)=>s+b.importo,0);
+  const rate      = tot > 0 ? Math.round(((chiusi+associati)/tot)*100) : 0;
+  const pctCol    = rate>=85?"#1a6b2e":rate>=60?"#a85e00":"#b71c1c";
+
+  const urgenti = bonifici.filter(b=>["Non associato","Da associare A.P."].includes(b.stato) && b.giorniAperti>=7);
+
+  // Raggruppa bonifici per conto/banca
+  const perConto = CONTI.map(c => {
+    const bons = bonifici.filter(b=>b.contoId===c.id);
+    return {
+      ...c,
+      nBon: bons.length,
+      importo: bons.reduce((s,b)=>s+b.importo,0),
+      daGestire: bons.filter(b=>["Non associato","Da associare A.P.","Importato"].includes(b.stato)).length,
+    };
+  }).filter(c=>c.nBon>0);
+
+  return (
+    <div>
+      <div style={{marginBottom:16}}>
+        <div style={{fontSize:18,fontWeight:600,color:"var(--txt)"}}>Dashboard</div>
+        <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>Situazione riconciliazioni — {nowStr()}</div>
+      </div>
+
+      {/* Card conti */}
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12,marginBottom:16}}>
+        {perConto.map(c=>(
+          <div key={c.id} onClick={()=>setPage("bonifici")}
+            style={{...C.card,padding:14,cursor:"pointer"}}>
+            <div style={{fontSize:10,fontWeight:600,color:"var(--mut)",textTransform:"uppercase",letterSpacing:".5px",marginBottom:4}}>{c.banca}</div>
+            <div style={{fontSize:12,fontWeight:600,color:"var(--txt)",marginBottom:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}} title={c.iban}>{c.iban.slice(0,22)}…</div>
+            <div style={{fontSize:10,color:"var(--sub)",marginBottom:10}}>{c.filiale}</div>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end"}}>
+              <div>
+                <div style={{fontSize:15,fontWeight:700,color:BRAND.color,fontFamily:"'IBM Plex Mono',monospace"}}>€ {eur(c.importo)}</div>
+                <div style={{fontSize:10,color:"var(--sub)"}}>{c.nBon} bonifici</div>
+              </div>
+              {c.daGestire>0 && (
+                <span style={C.bdg("#fce8e8","#b71c1c")}>{c.daGestire} urgenti</span>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* KPI */}
+      <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:11,marginBottom:14}}>
+        {[
+          [tot,          `€ ${eur(impTot)}`,   "Bonifici totali",         null,       "bonifici"],
+          [chiusi,       `€ ${eur(impChiusi)}`, "Chiusi / esportati SAP", "#1a6b2e",  "esportazione"],
+          [associati,    null,                  "Associati (da confermare)","#a85e00", "bonifici"],
+          [daGest,       null,                  "Da gestire",              "#b71c1c",  "bonifici"],
+        ].map(([val,sub,label,col,pg],i)=>(
+          <div key={i} onClick={()=>setPage(pg)} style={{...C.card,padding:"13px 15px",cursor:"pointer"}}>
+            <div style={{fontSize:22,fontWeight:700,fontFamily:"'IBM Plex Mono',monospace",color:col||BRAND.color,lineHeight:1.15}}>{val}</div>
+            {sub && <div style={{fontSize:10,color:"var(--sub)",marginTop:1,fontFamily:"'IBM Plex Mono',monospace"}}>{sub}</div>}
+            <div style={{fontSize:11,color:"var(--mut)",marginTop:3}}>{label}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Match rate */}
+      <div style={{...C.card,marginBottom:14}}>
+        <div style={C.cardHd}>
+          <span style={{fontSize:13,fontWeight:500}}>Tasso abbinamento automatico</span>
+          <div style={{display:"flex",alignItems:"center",gap:12}}>
+            <span style={{fontSize:11,color:"var(--mut)"}}>Soglia: 85%</span>
+            <span style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:15,fontWeight:700,color:pctCol}}>{rate}%</span>
+          </div>
+        </div>
+        <div style={{padding:"12px 16px"}}>
+          <div style={{height:8,borderRadius:4,background:"var(--bor)",overflow:"hidden",marginBottom:8}}>
+            <div style={{height:"100%",width:`${rate}%`,borderRadius:4,background:pctCol,transition:"width .5s"}} />
+          </div>
+          <div style={{display:"flex",gap:20,fontSize:11,color:"var(--mut)",flexWrap:"wrap"}}>
+            <span style={{color:"#1a6b2e"}}>● Chiusi: {chiusi}</span>
+            <span style={{color:"#a85e00"}}>● Associati: {associati}</span>
+            <span style={{color:"#b71c1c"}}>● Da gestire: {daGest}</span>
+            <span style={{marginLeft:"auto",color:"var(--sub)",fontStyle:"italic",fontSize:10.5}}>📈 Il motore migliora ad ogni correzione manuale</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Urgenti */}
+      {urgenti.length > 0 && (
+        <div style={C.card}>
+          <div style={C.cardHd}>
+            <span style={{fontSize:13,fontWeight:500}}>⚠️ Urgenti — aperti da ≥7 giorni</span>
+            <button onClick={()=>setPage("bonifici")} style={{background:"none",border:"none",color:BRAND.accent,fontSize:12,fontWeight:500,cursor:"pointer"}}>Gestisci →</button>
+          </div>
+          <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5}}>
+            <thead>
+              <tr>{["ID","Cliente","Importo","Giorni","Stato"].map(h=><th key={h} style={C.th}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {urgenti.map(b=>(
+                <tr key={b.id} onClick={()=>onOpen(b.id)} style={{cursor:"pointer"}}>
+                  <td style={{...C.td,...C.mono,fontWeight:500,color:"#1e3a5f"}}>{b.id}</td>
+                  <td style={C.td}>{b.clienteNome}</td>
+                  <td style={{...C.td,...C.mono,fontWeight:600}}>€ {eur(b.importo)}</td>
+                  <td style={{...C.td,color:"#b71c1c",fontWeight:600}}>{b.giorniAperti}g</td>
+                  <td style={C.td}><SBadge s={b.stato}/></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── APP ───────────────────────────────────────────────────────
+function App() {
+  const [logged, setLogged]   = useState(false);
+  const [page, setPage]       = useState("dashboard");
+  const [dark, togDark]       = useDark();
+  const [notifs, setNotifs]   = useState(NOTIF_INIT);
+  const [bonifici, setBonifici] = useState(BONIFICI_INIT);
+  const [detailId, setDetailId] = useState(null);
+  const toast = useToast();
+
+  const goPage = p => { setPage(p); setDetailId(null); };
+
+  const badges = {
+    daGestire:       bonifici.filter(b=>["Non associato","Da associare A.P.","Importato"].includes(b.stato)).length,
+    avvisiPendenti:  AVVISI.filter(a=>a.stato!=="Associato a bonifico").length,
+    partite:         PARTITE.filter(p=>p.stato==="Da riconciliare").length,
+  };
+
+  if (!logged) return (
+    <>
+      <style>{GLOBAL_CSS}</style>
+      <Login onLogin={()=>setLogged(true)} />
+    </>
+  );
+
+  const renderPage = () => {
+    if (page==="dashboard")    return <Dashboard setPage={goPage} bonifici={bonifici} onOpen={id=>{setDetailId(id);setPage("bonifici");}}/>;
+    if (page==="avvisi")       return <AvvisiList toast={toast} bonifici={bonifici} setBonifici={setBonifici}/>;
+    if (page==="partite")      return <PartiteList toast={toast}/>;
+    if (page==="esportazione") return <EsportazioneList toast={toast}/>;
+    if (page==="clienti")      return <ClientiList toast={toast}/>;
+    if (page==="utenti")       return <UtentiList toast={toast}/>;
+    if (page==="upload")       return <UploadPage toast={toast}/>;
+    if (page==="regole")       return <RegoleMatching toast={toast}/>;
+    if (page==="storico")      return <StoricoGlobale bonifici={bonifici}/>;        
+    if (page==="bonifici") {
+      if (detailId)            return <BonificiDetail id={detailId} bonifici={bonifici} setBonifici={setBonifici} onBack={()=>setDetailId(null)} toast={toast}/>;
+      return <BonificiList bonifici={bonifici} setBonifici={setBonifici} onOpen={id=>{setDetailId(id);}} toast={toast}/>;
+    }
+    if (page==="profilo")      return <Profilo/>;
+    if (page==="cambio-pwd")   return <CambioPassword toast={toast}/>;
+    if (page==="faq")          return <FAQ/>;
+    return <Placeholder page={page}/>;
+  };
+
+  return (
+    <div style={{display:"flex",minHeight:"100vh",background:"var(--bg)",color:"var(--txt)",fontFamily:"'IBM Plex Sans',sans-serif",fontSize:13,lineHeight:1.5}}>
+      <style>{GLOBAL_CSS}</style>
+      <Sidebar active={page} setActive={goPage} badges={badges}/>
+      <div style={{marginLeft:242,flex:1,display:"flex",flexDirection:"column",minHeight:"100vh"}}>
+        <Topbar page={page} onLogout={()=>setLogged(false)} setPage={goPage} notifs={notifs} setNotifs={setNotifs} dark={dark} togDark={togDark}/>
+        <BannerRevisione/>
+          <div style={{padding:"20px 22px",flex:1}}>{renderPage()}</div>
+      </div>
+      {toast.t && (
+        <div style={{position:"fixed",bottom:20,right:20,background:"#1a2332",color:"#fff",padding:"10px 16px",borderRadius:8,fontSize:12.5,zIndex:9999,boxShadow:"0 4px 16px rgba(0,0,0,.2)"}}>
+          {toast.t}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── PROFILO ───────────────────────────────────────────────────
+function Profilo() {
+  const permessi = [
+    { label:"Visualizza bonifici",         ok:true },
+    { label:"Gestisci bonifici",           ok:true },
+    { label:"Conferma e invia a SAP",      ok:true },
+    { label:"Gestisci avvisi pagamento",   ok:true },
+    { label:"Gestisci partite aperte",     ok:true },
+    { label:"Amministra utenti",           ok:ME.ruolo==="Admin" },
+    { label:"Configura regole matching",   ok:ME.ruolo==="Admin" },
+    { label:"Accesso DTAdmin",             ok:ME.gruppo==="DTAdmin" },
+  ];
+
+  return (
+    <div>
+      <div style={{marginBottom:14}}>
+        <div style={{fontSize:18,fontWeight:600}}>Profilo Utente</div>
+        <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>Dati personali e permessi attivi.</div>
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
+        {/* Dati utente */}
+        <div style={C.card}>
+          <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Dati personali</span></div>
+          <div style={{padding:16}}>
+            <div style={{display:"flex",alignItems:"center",gap:14,marginBottom:18,paddingBottom:16,borderBottom:"1px solid var(--bor)"}}>
+              <div style={{width:54,height:54,borderRadius:"50%",background:BRAND.color,color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,fontWeight:600,flexShrink:0}}>
+                {ME.nome[0]}{ME.cognome[0]}
+              </div>
+              <div>
+                <div style={{fontSize:15,fontWeight:600}}>{ME.nome} {ME.cognome}</div>
+                <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>{ME.ruolo} · {ME.gruppo}</div>
+              </div>
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+              <Fld label="Username"        value={ME.username}/>
+              <Fld label="Email"           value={ME.email}/>
+              <Fld label="Ruolo"           value={ME.ruolo}/>
+              <Fld label="Gruppo"          value={ME.gruppo}/>
+              <div style={{gridColumn:"1/-1"}}>
+                <Fld label="Ultimo accesso" value={ME.ultimoAccesso}/>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Permessi */}
+        <div style={C.card}>
+          <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Permessi attivi</span></div>
+          <div style={{padding:16}}>
+            <div style={{display:"grid",gap:8}}>
+              {permessi.map((p,i)=>(
+                <div key={i} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 10px",borderRadius:8,background:p.ok?"#f0faf4":"var(--bg)",border:`1px solid ${p.ok?"#b2dfc4":"var(--bor)"}`}}>
+                  <span style={{fontSize:14}}>{p.ok?"✅":"⛔"}</span>
+                  <span style={{fontSize:12.5,color:p.ok?"var(--txt)":"var(--mut)",fontWeight:p.ok?500:400}}>{p.label}</span>
+                </div>
+              ))}
+            </div>
+            <div style={{marginTop:12,fontSize:11,color:"var(--sub)",padding:"6px 8px",background:"var(--bg)",borderRadius:6,border:"1px solid var(--bor)"}}>
+              ℹ️ Per modificare i permessi contatta un amministratore.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── CAMBIO PASSWORD ───────────────────────────────────────────
+function CambioPassword({ toast }) {
+  const [curr, setCurr]   = useState("");
+  const [next, setNext]   = useState("");
+  const [conf, setConf]   = useState("");
+  const [show, setShow]   = useState({curr:false,next:false,conf:false});
+
+  const checks = [
+    { label:"Almeno 8 caratteri",              ok: next.length>=8 },
+    { label:"Almeno una lettera maiuscola",    ok: /[A-Z]/.test(next) },
+    { label:"Almeno una lettera minuscola",    ok: /[a-z]/.test(next) },
+    { label:"Almeno un numero",               ok: /[0-9]/.test(next) },
+    { label:"Almeno un simbolo (!@#$%&*)",    ok: /[!@#$%&*]/.test(next) },
+  ];
+  const forza  = checks.filter(c=>c.ok).length;
+  const forzaCol = forza<=2?"#b71c1c":forza<=3?"#a85e00":"#1a6b2e";
+  const forzaLbl = ["","Debole","Debole","Discreta","Buona","Ottima"][forza]||"";
+  const valid  = checks.every(c=>c.ok) && next===conf && curr.length>0;
+
+  const togShow = k => setShow(s=>({...s,[k]:!s[k]}));
+
+  const submit = () => {
+    if (!valid) return;
+    toast.show("Password aggiornata con successo.");
+    setCurr(""); setNext(""); setConf("");
+  };
+
+  const eyeBtn = k => (
+    <button onClick={()=>togShow(k)}
+      style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",cursor:"pointer",fontSize:14,color:"var(--mut)"}}>
+      {show[k]?"🙈":"👁️"}
+    </button>
+  );
+
+  return (
+    <div>
+      <div style={{marginBottom:14}}>
+        <div style={{fontSize:18,fontWeight:600}}>Cambio Password</div>
+        <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>Aggiorna le credenziali di accesso.</div>
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
+        <div style={C.card}>
+          <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Nuova password</span></div>
+          <div style={{padding:16,display:"grid",gap:14}}>
+            {/* Password corrente */}
+            <div>
+              <label style={C.lbl}>Password corrente</label>
+              <div style={{position:"relative",marginTop:4}}>
+                <input type={show.curr?"text":"password"} value={curr} onChange={e=>setCurr(e.target.value)}
+                  placeholder="••••••••" style={{...C.inp,paddingRight:36}}/>
+                {eyeBtn("curr")}
+              </div>
+            </div>
+
+            {/* Nuova */}
+            <div>
+              <label style={C.lbl}>Nuova password</label>
+              <div style={{position:"relative",marginTop:4}}>
+                <input type={show.next?"text":"password"} value={next} onChange={e=>setNext(e.target.value)}
+                  placeholder="••••••••" style={{...C.inp,paddingRight:36}}/>
+                {eyeBtn("next")}
+              </div>
+              {/* Barra forza */}
+              {next.length>0 && (
+                <div style={{marginTop:8}}>
+                  <div style={{height:4,borderRadius:2,background:"var(--bor)",overflow:"hidden",marginBottom:4}}>
+                    <div style={{height:"100%",width:`${(forza/5)*100}%`,borderRadius:2,background:forzaCol,transition:"width .3s"}}/>
+                  </div>
+                  <div style={{fontSize:11,color:forzaCol,fontWeight:500}}>{forzaLbl}</div>
+                </div>
+              )}
+            </div>
+
+            {/* Conferma */}
+            <div>
+              <label style={C.lbl}>Conferma nuova password</label>
+              <div style={{position:"relative",marginTop:4}}>
+                <input type={show.conf?"text":"password"} value={conf} onChange={e=>setConf(e.target.value)}
+                  placeholder="••••••••"
+                  style={{...C.inp,paddingRight:36,borderColor:conf.length>0&&conf!==next?"#b71c1c":"var(--bor)"}}/>
+                {eyeBtn("conf")}
+              </div>
+              {conf.length>0 && conf!==next && (
+                <div style={{fontSize:11,color:"#b71c1c",marginTop:4}}>Le password non coincidono.</div>
+              )}
+            </div>
+
+            <button onClick={submit} disabled={!valid}
+              style={{...C.btn(valid?BRAND.color:`${BRAND.color}55`),justifyContent:"center",padding:"9px",fontSize:13,cursor:valid?"pointer":"not-allowed"}}>
+              Aggiorna password
+            </button>
+          </div>
+        </div>
+
+        {/* Checklist requisiti */}
+        <div style={C.card}>
+          <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Requisiti password</span></div>
+          <div style={{padding:16}}>
+            <div style={{display:"grid",gap:8}}>
+              {checks.map((ch,i)=>(
+                <div key={i} style={{display:"flex",alignItems:"center",gap:9,padding:"7px 10px",borderRadius:8,background:ch.ok?"#f0faf4":"var(--bg)",border:`1px solid ${ch.ok?"#b2dfc4":"var(--bor)"}`,transition:"all .2s"}}>
+                  <span style={{fontSize:13}}>{ch.ok?"✅":"⭕"}</span>
+                  <span style={{fontSize:12.5,color:ch.ok?"#1a6b2e":"var(--mut)",fontWeight:ch.ok?500:400}}>{ch.label}</span>
+                </div>
+              ))}
+            </div>
+            <div style={{marginTop:14,padding:"10px 12px",background:"#fff8e1",borderRadius:8,border:"1px solid #f0d080",fontSize:11.5,color:"#a85e00",lineHeight:1.5}}>
+              ⚠️ Dopo il cambio password verrai reindirizzato al login. Tutte le sessioni attive verranno terminate.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── FAQ ───────────────────────────────────────────────────────
+function FAQ() {
+  const [open, setOpen] = useState(null);
+  const tog = i => setOpen(open===i?null:i);
+
+  const voci = [
+    {
+      q:"Come funziona l'abbinamento automatico AI?",
+      a:"Il motore analizza ogni bonifico in 5 step sequenziali: identifica il cliente tramite keyword matching sull'ordinante, cerca l'avviso di pagamento nel range temporale configurato (default ±7 giorni), estrae le fatture dall'A.P. tramite OCR, verifica le partite aperte SAP, e calcola un punteggio di confidenza globale. Se supera la soglia configurata (default 80%) il bonifico viene abbinato automaticamente."
+    },
+    {
+      q:"Cosa significa 'Da associare A.P.'?",
+      a:"Il motore ha identificato il cliente ma non ha trovato nessun Avviso di Pagamento nel range temporale configurato. Puoi caricare manualmente l'A.P. dalla sezione Upload, oppure attendere che arrivi via email e venga elaborato automaticamente dal sistema."
+    },
+    {
+      q:"Cosa significa 'Non associato'?",
+      a:"Il motore ha tentato l'abbinamento completo ma la confidenza risultante è sotto la soglia minima. Le cause più comuni: fattura non trovata nelle partite aperte SAP, importo non corrispondente oltre il delta configurato, cliente non censito in anagrafica. Il bonifico richiede gestione manuale."
+    },
+    {
+      q:"Come funziona il processo OCR sugli Avvisi di Pagamento?",
+      a:"Ogni A.P. ricevuto via email viene processato dal motore OCR che riconosce il template del cliente (es. template nr.42 per Stellantis) ed estrae automaticamente i riferimenti fattura, gli importi e le scadenze. I template vengono configurati nella sezione Clienti. Clienti senza template configurato richiedono l'estrazione manuale."
+    },
+    {
+      q:"Come confermo un abbinamento e invio i dati a SAP?",
+      a:"Dalla lista Bonifici, clicca 'Gestisci' sul bonifico in stato 'Associato', poi usa il pulsante 'Conferma & Invia SAP' in alto a destra. In alternativa, puoi selezionare più bonifici dalla lista e usare il pulsante bulk 'Conferma selezionati'. I dati vengono trasmessi con chiavi contabili 05/15 (conto cliente) e 40/50 (conto gen.)."
+    },
+    {
+      q:"Cosa sono le chiavi contabili SAP 05/15/40/50?",
+      a:"Sono i codici di posting SAP: 05 = accredito conto cliente (chiude la partita aperta), 15 = storno parziale, 40 = addebito conto transitorii bancario, 50 = accredito conto banca. Il sistema genera automaticamente la coppia corretta in base al tipo di documento (FT = fattura, NC = nota credito)."
+    },
+    {
+      q:"Come aggiungo o modifico le keyword di matching di un cliente?",
+      a:"Vai nella sezione Clienti, clicca 'Dettaglio' sul cliente desiderato e nella sezione espansa troverai la gestione keyword. Puoi aggiungere nuove keyword (tasto Invio o bottone Aggiungi) e rimuovere quelle esistenti con la X. Clicca 'Salva' per applicare le modifiche. Le keyword vengono cercate nel campo ordinante del bonifico con match case-insensitive."
+    },
+    {
+      q:"Il tasso di abbinamento automatico è basso — come migliorarlo?",
+      a:"Il motore AI migliora con ogni conferma manuale: ogni volta che verifichi e confermi un abbinamento, il sistema aggiorna i pesi dei criteri. Puoi anche intervenire su: (1) aggiungere keyword mancanti in anagrafica cliente, (2) configurare template OCR per clienti senza A.P. strutturato, (3) ampliare la finestra temporale di ricerca A.P. nella sezione Regole Matching."
+    },
+  ];
+
+  return (
+    <div>
+      <div style={{marginBottom:14}}>
+        <div style={{fontSize:18,fontWeight:600}}>FAQ — Domande frequenti</div>
+        <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>{voci.length} risposte disponibili.</div>
+      </div>
+
+      <div style={{display:"grid",gap:8}}>
+        {voci.map((v,i)=>(
+          <div key={i} style={{...C.card,overflow:"hidden"}}>
+            <div onClick={()=>tog(i)}
+              style={{padding:"13px 16px",cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,userSelect:"none"}}>
+              <span style={{fontSize:13,fontWeight:open===i?600:400,color:open===i?BRAND.color:"var(--txt)",flex:1}}>{v.q}</span>
+              <span style={{fontSize:12,color:"var(--sub)",flexShrink:0,transition:"transform .2s",transform:open===i?"rotate(180deg)":"none"}}>▼</span>
+            </div>
+            {open===i && (
+              <div style={{padding:"0 16px 14px",fontSize:12.5,color:"var(--mut)",lineHeight:1.65,borderTop:"1px solid var(--bor)",paddingTop:12}}>
+                {v.a}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── CLIENTI ───────────────────────────────────────────────────
+function ClientiList({ toast }) {
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(null);
+  const [editKw, setEditKw] = useState({});
+  const [newKw, setNewKw] = useState("");
+
+  const flt = CLIENTI.filter(c=>
+    !q ||
+    c.nome.toLowerCase().includes(q.toLowerCase()) ||
+    c.codice.toLowerCase().includes(q.toLowerCase()) ||
+    c.piva.toLowerCase().includes(q.toLowerCase()) ||
+    c.keywords.some(k=>k.toLowerCase().includes(q.toLowerCase()))
+  );
+
+  return (
+    <div>
+      <div style={{marginBottom:14,display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+        <div>
+          <div style={{fontSize:18,fontWeight:600}}>Anagrafiche Cliente</div>
+          <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>{CLIENTI.length} clienti censiti</div>
+        </div>
+        <div style={{display:"flex",gap:8}}>
+          <button onClick={()=>toast.show("Nuovo cliente — funzione disponibile in produzione")} style={C.btn(BRAND.color)}>+ Nuovo cliente</button>
+          <button onClick={()=>toast.show("Export Excel generato")} style={C.btnOut}>📥 Export</button>
+        </div>
+      </div>
+
+      <div style={C.card}>
+        <div style={{padding:"9px 12px",borderBottom:"1px solid var(--bor)",display:"flex",gap:7,alignItems:"center"}}>
+          <input placeholder="Cerca nome, codice, P.IVA, keyword…" value={q} onChange={e=>setQ(e.target.value)}
+            style={{...C.inp,width:280,padding:"5px 9px",fontSize:12}}/>
+          {q && <button onClick={()=>setQ("")} style={{background:"none",border:"none",color:BRAND.accent,fontSize:12,fontWeight:500,cursor:"pointer"}}>Reset</button>}
+          <span style={{marginLeft:"auto",fontSize:11,color:"var(--mut)"}}>{flt.length} risultati</span>
+        </div>
+
+        <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5}}>
+          <thead>
+            <tr>{["Codice","Ragione sociale","P.IVA","Keywords matching","Template AP","Partite aperte","Importo totale",""].map(h=>(
+              <th key={h} style={C.th}>{h}</th>
+            ))}</tr>
+          </thead>
+          <tbody>
+            {flt.map(c=>{
+              const isOpen = open===c.id;
+              const kws = editKw[c.id] || c.keywords;
+              return (
+                <Fragment key={c.id}>
+                  <tr style={{background:isOpen?"var(--bl)":undefined}}>
+                    <td style={{...C.td,...C.mono,fontWeight:500,color:"#1e3a5f"}}>{c.codice}</td>
+                    <td style={{...C.td,fontWeight:500}}>{c.nome}</td>
+                    <td style={{...C.td,...C.mono,fontSize:11}}>{c.piva}</td>
+                    <td style={C.td}>
+                      <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
+                        {c.keywords.map(k=>(
+                          <span key={k} style={C.bdg(BRAND.light,BRAND.color)}>{k}</span>
+                        ))}
+                      </div>
+                    </td>
+                    <td style={{...C.td,textAlign:"center"}}>{c.nTemplateAP}</td>
+                    <td style={{...C.td,textAlign:"center",fontWeight:c.nPartiteAperte>0?600:400,color:c.nPartiteAperte>0?BRAND.color:"var(--mut)"}}>{c.nPartiteAperte}</td>
+                    <td style={{...C.td,...C.mono,fontWeight:600}}>€ {eur(c.importoTotale)}</td>
+                    <td style={C.td}>
+                      <button onClick={()=>setOpen(isOpen?null:c.id)}
+                        style={C.btnSm(isOpen?BRAND.color:BRAND.light,isOpen?"#fff":BRAND.color)}>
+                        {isOpen?"Chiudi":"Dettaglio"}
+                      </button>
+                    </td>
+                  </tr>
+                  {isOpen && (
+                    <tr>
+                      <td colSpan={8} style={{padding:0,background:"#f8f9fb"}}>
+                        <div style={{padding:"14px 16px 16px"}}>
+                          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,marginBottom:14}}>
+                            <Fld label="Codice cliente"  value={c.codice}/>
+                            <Fld label="P.IVA"           value={c.piva}/>
+                            <Fld label="Ragione sociale" value={c.nome}/>
+                            <Fld label="Template AP"     value={`${c.nTemplateAP} configurati`}/>
+                            <Fld label="Partite aperte"  value={`${c.nPartiteAperte}`}/>
+                            <Fld label="Importo totale"  value={`€ ${eur(c.importoTotale)}`}/>
+                          </div>
+                          <div style={{marginBottom:10}}>
+                            <div style={C.lbl}>Keywords di matching</div>
+                            <div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:6,marginBottom:8}}>
+                              {kws.map(k=>(
+                                <span key={k} style={{...C.bdg(BRAND.light,BRAND.color),gap:5}}>
+                                  {k}
+                                  <span onClick={()=>setEditKw(prev=>({...prev,[c.id]:kws.filter(x=>x!==k)}))}
+                                    style={{cursor:"pointer",fontSize:10,opacity:.6,marginLeft:2}}>✕</span>
+                                </span>
+                              ))}
+                            </div>
+                            <div style={{display:"flex",gap:7}}>
+                              <input value={newKw} onChange={e=>setNewKw(e.target.value)}
+                                onKeyDown={e=>{if(e.key==="Enter"&&newKw.trim()){setEditKw(prev=>({...prev,[c.id]:[...kws,newKw.trim().toUpperCase()]}));setNewKw("");}}}
+                                placeholder="Aggiungi keyword…"
+                                style={{...C.inp,width:180,fontSize:12}}/>
+                              <button onClick={()=>{if(newKw.trim()){setEditKw(prev=>({...prev,[c.id]:[...kws,newKw.trim().toUpperCase()]}));setNewKw("");}}}
+                                style={C.btn(BRAND.color)}>Aggiungi</button>
+                              <button onClick={()=>toast.show(`Keywords salvate per ${c.nome}`)}
+                                style={C.btnOut}>💾 Salva</button>
+                            </div>
+                          </div>
+                          <div style={{display:"flex",gap:8}}>
+                            <button onClick={()=>toast.show(`Template AP aperto per ${c.nome}`)} style={C.btnOut}>📐 Gestisci Template AP</button>
+                            <button onClick={()=>toast.show(`Storico bonifici aperto per ${c.nome}`)} style={C.btnOut}>📋 Storico bonifici</button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ── UTENTI ────────────────────────────────────────────────────
+function UtentiList({ toast }) {
+  const [utenti, setUtenti] = useState(UTENTI_INIT);
+  const [open, setOpen] = useState(null);
+
+  const togAbilitato = id => {
+    const u = utenti.find(x=>x.id===id);
+    const nuovoStato = !u.attivo;
+    setUtenti(prev=>prev.map(x=>x.id===id?{...x,attivo:nuovoStato}:x));
+    toast.show(`${u.nome} ${u.cognome} ${nuovoStato?"riabilitato":"disabilitato"}.`);
+  };
+
+  const RUOLI = ["Admin","Operatore","Controller","Viewer"];
+
+  return (
+    <div>
+      <div style={{marginBottom:14,display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+        <div>
+          <div style={{fontSize:18,fontWeight:600}}>Amministrazione Utenti</div>
+          <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>
+            {utenti.filter(u=>u.attivo).length} attivi · {utenti.filter(u=>!u.attivo).length} disabilitati
+          </div>
+        </div>
+        <button onClick={()=>toast.show("Invito inviato — funzione disponibile in produzione")} style={C.btn(BRAND.color)}>+ Invita utente</button>
+      </div>
+
+      <div style={C.card}>
+        <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5}}>
+          <thead>
+            <tr>{["Utente","Email","Ruolo","Gruppo","Ultimo accesso","Stato","Azioni"].map(h=>(
+              <th key={h} style={C.th}>{h}</th>
+            ))}</tr>
+          </thead>
+          <tbody>
+            {utenti.map(u=>{
+              const isOpen = open===u.id;
+              const ini = `${u.nome[0]}${u.cognome[0]}`;
+              return (
+                <Fragment key={u.id}>
+                  <tr style={{background:isOpen?"var(--bl)":u.attivo?undefined:"rgba(0,0,0,.02)",opacity:u.attivo?1:.7}}>
+                    <td style={C.td}>
+                      <div style={{display:"flex",alignItems:"center",gap:8}}>
+                        <div style={{width:30,height:30,borderRadius:"50%",background:u.attivo?BRAND.color:"#aaa",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:600,flexShrink:0}}>{ini}</div>
+                        <div>
+                          <div style={{fontWeight:500}}>{u.nome} {u.cognome}</div>
+                          <div style={{fontSize:10.5,color:"var(--sub)"}}>ID: {u.id}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td style={{...C.td,...C.mono,fontSize:11}}>{u.email}</td>
+                    <td style={C.td}><SBadge s={u.ruolo}/></td>
+                    <td style={C.td}>{u.gruppo}</td>
+                    <td style={{...C.td,...C.mono,fontSize:11,color:"var(--mut)"}}>{u.last}</td>
+                    <td style={C.td}>
+                      <SBadge s={u.attivo?"Attivo":"Disabilitato"}/>
+                    </td>
+                    <td style={C.td}>
+                      <div style={{display:"flex",gap:5}}>
+                        <button onClick={()=>setOpen(isOpen?null:u.id)}
+                          style={C.btnSm(isOpen?BRAND.color:BRAND.light,isOpen?"#fff":BRAND.color)}>
+                          {isOpen?"Chiudi":"Modifica"}
+                        </button>
+                        <BtnAzione onClick={()=>togAbilitato(u.id)}
+                          style={C.btnSm(u.attivo?"#fce8e8":"#e6f4ea",u.attivo?"#b71c1c":"#1a6b2e")}
+                          readOnlyMsg="Gestione utenti non disponibile in modalità revisione">
+                          {u.attivo?"Disabilita":"Abilita"}
+                        </BtnAzione>
+                      </div>
+                    </td>
+                  </tr>
+                  {isOpen && (
+                    <tr>
+                      <td colSpan={7} style={{padding:0,background:"#f8f9fb"}}>
+                        <div style={{padding:"14px 16px 16px"}}>
+                          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,marginBottom:14}}>
+                            <Fld label="Nome"           value={`${u.nome} ${u.cognome}`}/>
+                            <Fld label="Email"          value={u.email}/>
+                            <Fld label="Ultimo accesso" value={u.last}/>
+                          </div>
+                          <div style={{marginBottom:12}}>
+                            <div style={C.lbl}>Ruolo</div>
+                            <div style={{display:"flex",gap:6,marginTop:6}}>
+                              {RUOLI.map(r=>(
+                                <button key={r} onClick={()=>{setUtenti(prev=>prev.map(x=>x.id===u.id?{...x,ruolo:r}:x));toast.show(`Ruolo aggiornato: ${r}`);}}
+                                  style={{...C.btnSm(u.ruolo===r?BRAND.color:BRAND.light,u.ruolo===r?"#fff":BRAND.color)}}>
+                                  {r}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div style={{display:"flex",gap:8}}>
+                            <button onClick={()=>toast.show(`Reset password inviato a ${u.email}`)} style={C.btnOut}>🔑 Reset password</button>
+                            <button onClick={()=>toast.show(`Cronologia accessi: ${u.nome} ${u.cognome}`)} style={C.btnOut}>📋 Cronologia accessi</button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ── UPLOAD ────────────────────────────────────────────────────
+function UploadPage({ toast }) {
+  const [dragging, setDragging] = useState({});
+  const [files, setFiles] = useState({});
+
+  const sezioni = [
+    { key:"ec",      icon:"🏦", label:"Estratto Conto",        desc:"File CSV/XLSX esportato dalla banca (Intesa, UniCredit, BCC, Mediobanca…)", accept:".csv,.xlsx,.xls" },
+    { key:"partite", icon:"📂", label:"Partite Aperte SAP",    desc:"Export SAP delle partite aperte clienti (formato CSV o testo fisso)",       accept:".csv,.txt,.xlsx" },
+    { key:"avvisi",  icon:"📧", label:"Avvisi di Pagamento",   desc:"PDF degli avvisi di pagamento ricevuti via email dai clienti",              accept:".pdf" },
+  ];
+
+  const onDrop = (key, e) => {
+    e.preventDefault();
+    setDragging(d=>({...d,[key]:false}));
+    const f = e.dataTransfer?.files[0] || e.target?.files?.[0];
+    if (f) {
+      setFiles(prev=>({...prev,[key]:f}));
+      toast.show(`File caricato: ${f.name}`);
+    }
+  };
+
+  return (
+    <div>
+      <div style={{marginBottom:14}}>
+        <div style={{fontSize:18,fontWeight:600}}>Upload Documenti</div>
+        <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>Carica manualmente estratti conto, partite SAP o avvisi di pagamento.</div>
+      </div>
+
+      <div style={{padding:"10px 14px",background:BRAND.light,borderRadius:10,border:`1px solid ${BRAND.accent}33`,marginBottom:16,display:"flex",alignItems:"center",gap:10}}>
+        <span style={{fontSize:18}}>⚡</span>
+        <div>
+          <div style={{fontSize:12.5,fontWeight:500,color:BRAND.color}}>Integrazione SFTP attiva — Intesa Sanpaolo, UniCredit, BCC Milano</div>
+          <div style={{fontSize:11,color:"var(--mut)",marginTop:1}}>I file vengono importati automaticamente ogni notte alle 06:00. Upload manuale disponibile per eccezioni.</div>
+        </div>
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:14}}>
+        {sezioni.map(s=>{
+          const f = files[s.key];
+          const isDrag = dragging[s.key];
+          return (
+            <div key={s.key} style={C.card}>
+              <div style={C.cardHd}>
+                <span style={{fontSize:13,fontWeight:500}}>{s.icon} {s.label}</span>
+              </div>
+              <div style={{padding:16}}>
+                <div style={{fontSize:11.5,color:"var(--mut)",marginBottom:14,lineHeight:1.5}}>{s.desc}</div>
+                <div
+                  onDragOver={e=>{e.preventDefault();setDragging(d=>({...d,[s.key]:true}));}}
+                  onDragLeave={()=>setDragging(d=>({...d,[s.key]:false}))}
+                  onDrop={e=>onDrop(s.key,e)}
+                  style={{border:`2px dashed ${isDrag?BRAND.accent:"var(--bor)"}`,borderRadius:10,padding:"22px 16px",textAlign:"center",background:isDrag?BRAND.light:"var(--bg)",transition:"all .15s",cursor:"pointer",marginBottom:12}}
+                  onClick={()=>document.getElementById(`upl-${s.key}`).click()}>
+                  <input id={`upl-${s.key}`} type="file" accept={s.accept} style={{display:"none"}}
+                    onChange={e=>onDrop(s.key,e)}/>
+                  <div style={{fontSize:24,marginBottom:6}}>📁</div>
+                  <div style={{fontSize:12,color:isDrag?BRAND.color:"var(--mut)"}}>
+                    {isDrag?"Rilascia qui":"Trascina o clicca per selezionare"}
+                  </div>
+                  <div style={{fontSize:10.5,color:"var(--sub)",marginTop:3}}>{s.accept}</div>
+                </div>
+                {f ? (
+                  <div style={{padding:"8px 12px",background:"#e6f4ea",borderRadius:8,border:"1px solid #b2dfc4",fontSize:12,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                    <span style={{color:"#1a6b2e",fontWeight:500}}>✔ {f.name}</span>
+                    <button onClick={()=>{toast.show(`${f.name} elaborato con successo`);setFiles(prev=>({...prev,[s.key]:null}));}}
+                      style={C.btnSm("#1a6b2e")}>Elabora</button>
+                  </div>
+                ) : (
+                  <div style={{fontSize:11,color:"var(--sub)",textAlign:"center"}}>Nessun file selezionato</div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ── REGOLE MATCHING ───────────────────────────────────────────
+function RegoleMatching({ toast }) {
+  const [soglia, setSoglia] = useState(80);
+  const [finestra, setFinestra] = useState(7);
+  const [delta, setDelta] = useState(0.5);
+
+  const regole = [
+    { label:"Keyword cliente in ordinante",    peso:35, desc:"Match tra keyword anagrafica e testo campo ordinante del bonifico" },
+    { label:"Avviso di pagamento ricevuto",    peso:25, desc:"Presenza di A.P. ricevuto nel range temporale ±finestra giorni" },
+    { label:"Match importo (con delta %)",     peso:20, desc:"Importo bonifico vs importo A.P. entro la soglia delta configurata" },
+    { label:"Riferimenti fattura da OCR",      peso:15, desc:"Fatture estratte da A.P. trovate nelle partite aperte SAP" },
+    { label:"Pattern N:1 caparra+saldo",       peso:5,  desc:"Riconoscimento pagamenti parziali con somma = totale partita" },
+  ];
+
+  return (
+    <div>
+      <div style={{marginBottom:14}}>
+        <div style={{fontSize:18,fontWeight:600}}>Regole Matching</div>
+        <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>Configura soglie e pesi del motore di abbinamento automatico.</div>
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginBottom:14}}>
+        <div style={C.card}>
+          <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Soglie globali</span></div>
+          <div style={{padding:16,display:"grid",gap:16}}>
+            {[
+              [soglia,   setSoglia,   "Soglia confidenza minima per abbinamento automatico", "%", 50, 99],
+              [finestra, setFinestra, "Finestra temporale ricerca A.P. (±giorni)",           "gg", 1, 30],
+              [delta,    setDelta,    "Delta importo massimo ammesso",                        "%",  0, 5],
+            ].map(([val,set,label,unit,min,max],i)=>(
+              <div key={i}>
+                <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
+                  <label style={C.lbl}>{label}</label>
+                  <span style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:13,fontWeight:600,color:BRAND.color}}>{val}{unit}</span>
+                </div>
+                <input type="range" min={min} max={max} step={i===2?.1:1} value={val}
+                  onChange={e=>set(i===2?parseFloat(e.target.value):parseInt(e.target.value))}
+                  style={{width:"100%",accentColor:BRAND.color}}/>
+              </div>
+            ))}
+            <BtnAzione onClick={()=>toast.show("Configurazione salvata")} style={C.btn(BRAND.color)}
+              readOnlyMsg="Salvataggio non disponibile in modalità revisione">
+              💾 Salva configurazione
+            </BtnAzione>              
+          </div>
+        </div>
+
+        <div style={C.card}>
+          <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Pesi dei criteri di matching</span></div>
+          <div style={{padding:16}}>
+            {regole.map((r,i)=>(
+              <div key={i} style={{marginBottom:14}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:3}}>
+                  <span style={{fontSize:12.5,fontWeight:500}}>{r.label}</span>
+                  <span style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:12,fontWeight:600,color:BRAND.color}}>{r.peso}%</span>
+                </div>
+                <div style={{height:6,borderRadius:3,background:"var(--bor)",overflow:"hidden",marginBottom:3}}>
+                  <div style={{height:"100%",width:`${r.peso}%`,borderRadius:3,background:BRAND.accent}}/>
+                </div>
+                <div style={{fontSize:10.5,color:"var(--sub)"}}>{r.desc}</div>
+              </div>
+            ))}
+            <div style={{fontSize:10.5,color:"var(--mut)",padding:"8px 10px",background:"var(--bg)",borderRadius:6,border:"1px solid var(--bor)"}}>
+              ℹ️ I pesi vengono ricalibrati automaticamente dal motore AI dopo ogni conferma manuale.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── MODAL ASSOCIA BONIFICO ────────────────────────────────────
+function ModalAssociaBonifico({ avviso, bonifici, onConferma, onClose }) {
+  const [selected, setSelected] = useState(null);
+  useKeyboard({
+    Escape: onClose,
+    Enter:  selected ? ()=>onConferma(selected) : undefined,
+  });
+  // Bonifici compatibili: stesso cliente, non ancora chiusi, importo entro ±20%
+  const compatibili = bonifici.filter(b => {
+    if (b.stato === "Chiuso") return false;
+    if (b.clienteId !== avviso.clienteId) return false;
+    const delta = Math.abs(b.importo - avviso.importo) / avviso.importo;
+    return delta <= 0.20;
+  });
+
+  return (
+    <div style={{position:"fixed",top:0,left:0,width:"100%",height:"100%",background:"rgba(0,0,0,.45)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center"}}>
+      <div style={{...C.card,width:620,maxHeight:"80vh",display:"flex",flexDirection:"column",boxShadow:"0 24px 80px rgba(0,0,0,.3)"}}>
+        {/* Header modal */}
+        <div style={{padding:"16px 20px",borderBottom:"1px solid var(--bor)",display:"flex",justifyContent:"space-between",alignItems:"center",flexShrink:0}}>
+          <div>
+            <div style={{fontSize:14,fontWeight:600}}>Associa Bonifico</div>
+            <div style={{fontSize:11,color:"var(--mut)",marginTop:2}}>
+              Avviso {avviso.id} · € {eur(avviso.importo)} · {avviso.cliente}
+            </div>
+          </div>
+          <button onClick={onClose}
+            style={{background:"none",border:"none",cursor:"pointer",fontSize:18,color:"var(--mut)",lineHeight:1}}>✕</button>
+        </div>
+
+        {/* Corpo */}
+        <div style={{flex:1,overflowY:"auto",padding:"14px 20px"}}>
+          {compatibili.length === 0 ? (
+            <div style={{textAlign:"center",padding:32,color:"var(--mut)"}}>
+              <div style={{fontSize:28,marginBottom:8}}>🔍</div>
+              <div style={{fontSize:13,fontWeight:500,color:"var(--txt)",marginBottom:6}}>Nessun bonifico compatibile trovato</div>
+              <div style={{fontSize:12}}>
+                Criteri: stesso cliente, stato non Chiuso, importo entro ±20%.<br/>
+                Verifica che il bonifico sia stato importato correttamente.
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div style={{fontSize:12,color:"var(--mut)",marginBottom:12}}>
+                {compatibili.length} bonifici compatibili trovati — seleziona quello da associare:
+              </div>
+              <div style={{display:"grid",gap:8}}>
+                {compatibili.map(b => {
+                  const isSel = selected === b.id;
+                  const delta = ((b.importo - avviso.importo) / avviso.importo * 100).toFixed(1);
+                  const deltaCol = Math.abs(parseFloat(delta)) <= 2 ? "#1a6b2e" : "#a85e00";
+                  return (
+                    <div key={b.id} onClick={() => setSelected(b.id)}
+                      style={{padding:"12px 14px",borderRadius:10,border:`2px solid ${isSel?BRAND.color:"var(--bor)"}`,background:isSel?BRAND.light:"var(--sur)",cursor:"pointer",transition:"all .15s"}}>
+                      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:6}}>
+                        <div style={{display:"flex",gap:10,alignItems:"center"}}>
+                          <span style={{...C.mono,fontWeight:600,fontSize:12.5,color:"#1e3a5f"}}>{b.id}</span>
+                          <SBadge s={b.stato}/>
+                        </div>
+                        <div style={{textAlign:"right"}}>
+                          <div style={{...C.mono,fontWeight:700,fontSize:13,color:BRAND.color}}>€ {eur(b.importo)}</div>
+                          <div style={{fontSize:10.5,color:deltaCol,marginTop:1}}>
+                            {parseFloat(delta)>0?"+":""}{delta}% vs avviso
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{fontSize:11,color:"var(--mut)",marginBottom:3}}>{b.dataRicezione} · {CONTI.find(c=>c.id===b.contoId)?.banca}</div>
+                      <div style={{fontSize:11,color:"var(--sub)",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{b.ordinante}</div>
+                      {isSel && (
+                        <div style={{marginTop:8,padding:"6px 10px",background:"#e6f4ea",borderRadius:6,fontSize:11.5,color:"#1a6b2e",fontWeight:500}}>
+                          ✔ Selezionato per l'associazione
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div style={{padding:"12px 20px",borderTop:"1px solid var(--bor)",display:"flex",justifyContent:"flex-end",gap:8,flexShrink:0}}>
+          <button onClick={onClose} style={C.btnOut}>Annulla</button>
+          <button
+            onClick={() => selected && onConferma(selected)}
+            disabled={!selected}
+            style={{...C.btn(selected?BRAND.color:`${BRAND.color}55`),cursor:selected?"pointer":"not-allowed"}}>
+            Conferma associazione
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── STORICO GLOBALE ───────────────────────────────────────────
+function StoricoGlobale({ bonifici }) {
+  const [q,       setQ]       = useState("");
+  const [sChi,    setSChi]    = useState("");
+  const [sTipo,   setSTipo]   = useState("");
+  const [dateFrom,setDateFrom]= useState("");
+  const [dateTo,  setDateTo]  = useState("");
+
+  // Costruisci log globale da tutti i bonifici
+  const tutteLeVoci = [];
+  bonifici.forEach(b => {
+    b.storico.forEach(s => {
+      tutteLeVoci.push({
+        ts:         s.ts,
+        chi:        s.chi,
+        azione:     s.azione,
+        bonId:      b.id,
+        cliente:    b.clienteNome,
+        importo:    b.importo,
+        stato:      b.stato,
+        tipo:       s.azione.startsWith("Nota:") ? "Nota"
+                  : s.chi==="AI Engine"           ? "AI"
+                  : s.chi==="Sistema"             ? "Sistema"
+                  : "Operatore",
+      });
+    });
+  });
+
+  // Ordina dal più recente
+  tutteLeVoci.sort((a,b)=> b.ts.localeCompare(a.ts));
+
+  const flt = tutteLeVoci.filter(v=>{
+    if (sChi  && v.chi  !== sChi)  return false;
+    if (sTipo && v.tipo !== sTipo) return false;
+    if (q && !v.bonId.toLowerCase().includes(q.toLowerCase())
+          && !v.cliente.toLowerCase().includes(q.toLowerCase())
+          && !v.azione.toLowerCase().includes(q.toLowerCase())) return false;
+    return true;
+  });
+
+  const pager = usePager(flt, 25);
+  useEffect(()=>{ pager.reset(); }, [q, sChi, sTipo, dateFrom, dateTo]);
+
+  // Utenti unici per filtro
+  const utenti = [...new Set(tutteLeVoci.map(v=>v.chi))].sort();
+
+  const tipoStyle = {
+    "AI":        {bg:"#e8f0fa",col:"#1549a0",ico:"🤖"},
+    "Sistema":   {bg:"#f1f3f5",col:"#6b7a8d",ico:"🖥️"},
+    "Operatore": {bg:"#e6f4ea",col:"#1a6b2e",ico:"👤"},
+    "Nota":      {bg:"#fff8e1",col:"#a85e00",ico:"📝"},
+  };
+
+  // KPI rapidi
+  const nOggi = tutteLeVoci.filter(v=>v.ts.startsWith(new Date().toLocaleDateString("it-IT"))).length;
+  const nAI   = tutteLeVoci.filter(v=>v.tipo==="AI").length;
+  const nOp   = tutteLeVoci.filter(v=>v.tipo==="Operatore").length;
+
+  return (
+    <div>
+      <div style={{marginBottom:14,display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+        <div>
+          <div style={{fontSize:18,fontWeight:600}}>Storico Globale</div>
+          <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>
+            {tutteLeVoci.length} operazioni registrate su {bonifici.length} bonifici
+          </div>
+        </div>
+        <button onClick={()=>alert("Export CSV generato")} style={C.btnOut}>📥 Export CSV</button>
+      </div>
+
+      {/* KPI */}
+      <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12,marginBottom:14}}>
+        {[
+          [tutteLeVoci.length, "Operazioni totali",    BRAND.color],
+          [nAI,                "Azioni AI Engine",     "#1549a0"],
+          [nOp,                "Azioni operatori",     "#1a6b2e"],
+        ].map(([val,label,col],i)=>(
+          <div key={i} style={{...C.card,padding:"13px 15px"}}>
+            <div style={{fontSize:22,fontWeight:700,...C.mono,color:col,lineHeight:1.15}}>{val}</div>
+            <div style={{fontSize:11,color:"var(--mut)",marginTop:3}}>{label}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={C.card}>
+        {/* Filtri */}
+        <div style={{display:"flex",gap:7,padding:"9px 12px",borderBottom:"1px solid var(--bor)",flexWrap:"wrap",alignItems:"center"}}>
+          <input placeholder="Cerca bonifico, cliente, azione…" value={q} onChange={e=>setQ(e.target.value)}
+            style={{...C.inp,width:220,padding:"5px 9px",fontSize:12}}/>
+          <select value={sChi} onChange={e=>setSChi(e.target.value)} style={C.sel}>
+            <option value="">Tutti gli utenti</option>
+            {utenti.map(u=><option key={u}>{u}</option>)}
+          </select>
+          <select value={sTipo} onChange={e=>setSTipo(e.target.value)} style={C.sel}>
+            <option value="">Tutti i tipi</option>
+            {["AI","Sistema","Operatore","Nota"].map(t=><option key={t}>{t}</option>)}
+          </select>
+          {(q||sChi||sTipo) && (
+            <button onClick={()=>{setQ("");setSChi("");setSTipo("");}}
+              style={{background:"none",border:"none",color:BRAND.accent,fontSize:12,fontWeight:500,cursor:"pointer"}}>
+              Reset
+            </button>
+          )}
+          <span style={{marginLeft:"auto",fontSize:11,color:"var(--mut)"}}>{flt.length} risultati</span>
+        </div>
+
+        {/* Log */}
+        <div style={{padding:"8px 0"}}>
+          {pager.slice.map((v,i)=>{
+            const ts = tipoStyle[v.tipo]||{bg:"#f1f3f5",col:"#6b7a8d",ico:"•"};
+            return (
+              <div key={i} style={{display:"flex",gap:12,padding:"10px 16px",borderBottom:"1px solid var(--bor)",alignItems:"flex-start"}}>
+                {/* Icona tipo */}
+                <div style={{width:32,height:32,borderRadius:"50%",background:ts.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,flexShrink:0}}>
+                  {ts.ico}
+                </div>
+                {/* Contenuto */}
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8,flexWrap:"wrap"}}>
+                    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+                      <span style={{fontSize:12,fontWeight:600,color:"var(--txt)"}}>{v.chi}</span>
+                      <span style={C.bdg(ts.bg,ts.col)}>{v.tipo}</span>
+                      <span style={{...C.mono,fontSize:11,color:"#1e3a5f",fontWeight:500}}>{v.bonId}</span>
+                      <span style={{fontSize:11,color:"var(--mut)"}}>·</span>
+                      <span style={{fontSize:11,color:"var(--mut)",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:160}}>{v.cliente}</span>
+                    </div>
+                    <div style={{display:"flex",gap:8,alignItems:"center",flexShrink:0}}>
+                      <span style={{...C.mono,fontSize:10.5,color:"var(--sub)"}}>{v.ts}</span>
+                      <span style={{...C.mono,fontSize:11,fontWeight:600,color:BRAND.color}}>€ {eur(v.importo)}</span>
+                    </div>
+                  </div>
+                  <div style={{fontSize:12,color:"var(--mut)",marginTop:3,lineHeight:1.5}}>{v.azione}</div>
+                </div>
+              </div>
+            );
+          })}
+          {flt.length===0 && (
+            <div style={{padding:32,textAlign:"center",color:"var(--mut)",fontSize:12}}>
+              <div style={{fontSize:28,marginBottom:8}}>📋</div>
+              Nessuna operazione corrisponde ai filtri.
+            </div>
+          )}
+        </div>
+
+        <Pager pg={pager.pg} totPg={pager.totPg} setPg={pager.setPg} total={pager.total} pageSize={25}/>
+      </div>
+    </div>
+  );
+}
+
+// ── AVVISO DETAIL ─────────────────────────────────────────────
+function AvvisoDetail({ id, onBack, toast, setBonifici, bonifici }) {
+  const av = AVVISI.find(a=>a.id===id);
+  const [tab, setTab]           = useState("riepilogo");
+  const [showModal, setShowModal] = useState(false);
+  const [avvisi, setAvvisi]     = useState(AVVISI);
+  useKeyboard({
+  Escape: showModal ? ()=>setShowModal(false) : onBack,
+  });
+  const onConfermaAssociazione = bonId => {
+    // Aggiorna stato avviso in memoria locale
+    const idx = avvisi.findIndex(a=>a.id===id);
+    if (idx>=0) {
+      const updated = [...avvisi];
+      updated[idx] = {...updated[idx], stato:"Associato a bonifico", bonifico:bonId};
+      setAvvisi(updated);
+    }
+    // Aggiorna stato bonifico
+    setBonifici(prev=>prev.map(b=>b.id===bonId?{
+      ...b,
+      avviso: id,
+      stato: b.stato==="Importato"?"Da associare A.P.":b.stato,
+      storico:[...b.storico,{ts:nowStr(),chi:ME.nome[0]+"."+ME.cognome.toLowerCase(),azione:`Avviso ${id} associato manualmente`}]
+    }:b));
+    setShowModal(false);
+    toast.show(`Avviso ${id} associato a ${bonId}.`);
+  };  
+
+  if (!av) return <div style={{padding:32,color:"var(--mut)"}}>Avviso non trovato.</div>;
+
+  const bonifico     = bonifici.find(b=>b.id===av.bonifico);
+  const cliente      = CLIENTI.find(c=>c.id===av.clienteId);
+  const partiteAv    = PARTITE.filter(p=>
+    av.bonifico && bonifici.find(b=>b.id===av.bonifico)?.partite.map(x=>x.partitaId).includes(p.id)
+  );
+
+  const statiOCR = {
+    "Da elaborare OCR":      {col:"#1549a0",bg:"#e3eefe",ico:"🔍"},
+    "Da elaborare template": {col:"#6418a0",bg:"#f0e8fc",ico:"📐"},
+    "Da associare bonifico": {col:"#a85e00",bg:"#fff8e1",ico:"🔗"},
+    "Associato a bonifico":  {col:"#1a6b2e",bg:"#e6f4ea",ico:"✅"},
+  };
+  const st = statiOCR[av.stato]||{col:"#6b7a8d",bg:"#f1f3f5",ico:"•"};
+
+  const TABS = [
+    { key:"riepilogo", label:"Riepilogo" },
+    { key:"fatture",   label:`Fatture OCR (${av.nFatture})` },
+    { key:"bonifico",  label:"Bonifico collegato" },
+    { key:"storico",   label:"Storico" },
+  ];
+
+  // Storico sintetico basato su stato
+  const storicoAv = [
+    { ts:av.dataRicezione+" 08:00", chi:"Sistema",   azione:`Avviso ricevuto via ${av.canale} — importo € ${eur(av.importo)}` },
+    av.stato==="Associato a bonifico" && { ts:av.dataRicezione+" 08:05", chi:"AI Engine", azione:`Template cliente riconosciuto — ${av.nFatture} fatture estratte via OCR` },
+    av.stato==="Associato a bonifico" && { ts:av.dataRicezione+" 08:06", chi:"AI Engine", azione:`Associato a bonifico ${av.bonifico} — match importo e data confermati` },
+    av.stato==="Da elaborare OCR"     && { ts:av.dataRicezione+" 08:01", chi:"AI Engine", azione:"In coda per elaborazione OCR — priorità normale" },
+    av.stato==="Da elaborare template"&& { ts:av.dataRicezione+" 08:01", chi:"AI Engine", azione:"Documento ricevuto — nessun template configurato per questo cliente" },
+    av.stato==="Da associare bonifico"&& { ts:av.dataRicezione+" 08:05", chi:"AI Engine", azione:`${av.nFatture} fatture estratte — nessun bonifico trovato nel range ±7 giorni` },
+  ].filter(Boolean);
+
+  // Fatture simulate da OCR (se disponibili)
+  const fattureOCR = av.nFatture > 0 ? (
+    bonifico?.partite || []
+  ).map(p=>({
+    rif:    p.fattura,
+    importo:p.importo,
+    stato:  p.stato,
+  })) : [];
+
+  return (
+    <div>
+      {/* Back + Header */}
+      <div style={{marginBottom:14}}>
+        <Breadcrumb steps={[
+          {label:"Avvisi di Pagamento", onClick: onBack},
+          {label: av.id},
+        ]}/>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",flexWrap:"wrap",gap:8}}>
+          <div>
+            <div style={{fontSize:18,fontWeight:600,fontFamily:"'IBM Plex Mono',monospace"}}>{av.id}</div>
+            <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>{av.cliente} · ricevuto {av.dataRicezione}</div>
+          </div>
+          <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+            <span style={C.bdg(st.bg,st.col)}>{st.ico} {av.stato}</span>
+            <span style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:15,fontWeight:700,color:BRAND.color}}>€ {eur(av.importo)}</span>
+            {av.stato==="Da elaborare OCR" && (
+              <button onClick={()=>toast.show(`OCR avviato per ${av.id}`)} style={C.btn(BRAND.color)}>🔍 Avvia OCR</button>
+            )}
+            {av.stato==="Da elaborare template" && (
+              <button onClick={()=>toast.show(`Template applicato per ${av.id}`)} style={C.btn(BRAND.color)}>📐 Applica Template</button>
+            )}
+            {av.stato==="Da associare bonifico" && (
+              <button onClick={()=>toast.show(`Ricerca bonifico per ${av.id}`)} style={C.btn("#a85e00")}>🔗 Associa Bonifico</button>
+            )}
+            <button onClick={()=>toast.show("PDF aperto")} style={C.btnOut}>📄 Visualizza PDF</button>
+          </div>
+        </div>
+      </div>
+
+      {/* Tab bar */}
+      <div style={{display:"flex",gap:2,borderBottom:"2px solid var(--bor)",marginBottom:16,flexWrap:"wrap"}}>
+        {TABS.map(t=>(
+          <button key={t.key} onClick={()=>setTab(t.key)}
+            style={{background:"none",border:"none",cursor:"pointer",padding:"7px 14px",fontSize:12.5,fontWeight:tab===t.key?600:400,color:tab===t.key?BRAND.color:"var(--mut)",borderBottom:tab===t.key?`2px solid ${BRAND.color}`:"2px solid transparent",marginBottom:-2,fontFamily:"inherit",whiteSpace:"nowrap"}}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* TAB: Riepilogo */}
+      {tab==="riepilogo" && (
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
+          <div style={C.card}>
+            <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Dati avviso</span></div>
+            <div style={{padding:16,display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+              <Fld label="ID Avviso"        value={av.id}/>
+              <Fld label="Data ricezione"   value={av.dataRicezione}/>
+              <Fld label="Canale"           value={av.canale}/>
+              <Fld label="Importo"          value={`€ ${eur(av.importo)}`}/>
+              <Fld label="N. fatture OCR"   value={av.nFatture>0?`${av.nFatture} estratte`:"Nessuna"}/>
+              <Fld label="Bonifico"         value={av.bonifico||"Non associato"}/>
+              <div style={{gridColumn:"1/-1"}}>
+                <Fld label="Stato"          value={av.stato}/>
+              </div>
+            </div>
+          </div>
+
+          <div style={C.card}>
+            <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Cliente</span></div>
+            <div style={{padding:16,display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+              {cliente ? (
+                <>
+                  <Fld label="Codice"          value={cliente.codice}/>
+                  <Fld label="P.IVA"           value={cliente.piva}/>
+                  <div style={{gridColumn:"1/-1"}}>
+                    <Fld label="Ragione sociale" value={cliente.nome}/>
+                  </div>
+                  <Fld label="Template AP"     value={`${cliente.nTemplateAP} configurati`}/>
+                  <Fld label="Partite aperte"  value={`${cliente.nPartiteAperte}`}/>
+                  <div style={{gridColumn:"1/-1"}}>
+                    <div style={C.lbl}>Keywords matching</div>
+                    <div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:4}}>
+                      {cliente.keywords.map(k=>(
+                        <span key={k} style={C.bdg(BRAND.light,BRAND.color)}>{k}</span>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div style={{gridColumn:"1/-1",color:"var(--mut)",fontSize:12}}>Cliente non censito.</div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Fatture OCR */}
+      {tab==="fatture" && (
+        <div style={C.card}>
+          <div style={C.cardHd}>
+            <span style={{fontSize:13,fontWeight:500}}>Fatture estratte da OCR</span>
+            <span style={{fontSize:12,color:"var(--mut)"}}>Totale: € {eur(fattureOCR.reduce((s,f)=>s+f.importo,0))}</span>
+          </div>
+          {fattureOCR.length===0 ? (
+            <div style={{padding:32,textAlign:"center",color:"var(--mut)",fontSize:12}}>
+              <div style={{fontSize:28,marginBottom:8}}>
+                {av.stato==="Da elaborare OCR"?"⏳":"📭"}
+              </div>
+              {av.stato==="Da elaborare OCR"
+                ? "OCR in elaborazione — fatture disponibili a breve."
+                : "Nessuna fattura estratta per questo avviso."
+              }
+            </div>
+          ) : (
+            <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5}}>
+              <thead>
+                <tr>{["Riferimento fattura","Importo","Stato partita"].map(h=>(
+                  <th key={h} style={C.th}>{h}</th>
+                ))}</tr>
+              </thead>
+              <tbody>
+                {fattureOCR.map((f,i)=>(
+                  <tr key={i}>
+                    <td style={{...C.td,...C.mono,fontWeight:500}}>{f.rif}</td>
+                    <td style={{...C.td,...C.mono,fontWeight:600}}>€ {eur(f.importo)}</td>
+                    <td style={C.td}><SBadge s={f.stato}/></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+{/* TAB: Bonifico collegato */}
+      {tab==="bonifico" && (
+        <div style={C.card}>
+          <div style={C.cardHd}>
+            <span style={{fontSize:13,fontWeight:500}}>Bonifico collegato</span>
+            {!bonifico && (
+              <button onClick={()=>setShowModal(true)} style={C.btn(BRAND.color)}>
+                🔗 Associa manualmente
+              </button>
+            )}
+          </div>
+          <div style={{padding:16}}>
+            {bonifico ? (
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:14}}>
+                <Fld label="ID Bonifico"    value={bonifico.id}/>
+                <Fld label="Data ricezione" value={bonifico.dataRicezione}/>
+                <Fld label="Importo"        value={`€ ${eur(bonifico.importo)}`}/>
+                <Fld label="Stato"          value={bonifico.stato}/>
+                <Fld label="Conto"          value={CONTI.find(c=>c.id===bonifico.contoId)?.banca}/>
+                <Fld label="Giorni aperti"  value={`${bonifico.giorniAperti}g`}/>
+                <div style={{gridColumn:"1/-1"}}>
+                  <Fld label="Ordinante"    value={bonifico.ordinante}/>
+                </div>
+                <div style={{gridColumn:"1/-1"}}>
+                  <button onClick={()=>setShowModal(true)} style={C.btnOut}>🔄 Cambia associazione</button>
+                </div>
+              </div>
+            ) : (
+              <div style={{textAlign:"center",padding:32,color:"var(--mut)",fontSize:12}}>
+                <div style={{fontSize:28,marginBottom:8}}>💳</div>
+                <div style={{fontSize:13,fontWeight:500,color:"var(--txt)",marginBottom:6}}>
+                  Nessun bonifico associato
+                </div>
+                <div style={{marginBottom:16}}>
+                  Usa il pulsante "Associa manualmente" per cercare un bonifico compatibile.
+                </div>
+                <button onClick={()=>setShowModal(true)} style={C.btn(BRAND.color)}>
+                  🔗 Associa manualmente
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal associazione */}
+      {showModal && (
+        <ModalAssociaBonifico
+          avviso={av}
+          bonifici={bonifici}
+          onConferma={onConfermaAssociazione}
+          onClose={()=>setShowModal(false)}
+        />
+      )}
+
+      {/* TAB: Storico */}
+      {tab==="storico" && (
+        <div style={C.card}>
+          <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Storico operazioni</span></div>
+          <div style={{padding:16}}>
+            {storicoAv.map((s,i)=>(
+              <div key={i} style={{display:"flex",gap:12,paddingBottom:12,marginBottom:12,borderBottom:i<storicoAv.length-1?"1px solid var(--bor)":"none"}}>
+                <div style={{width:32,height:32,borderRadius:"50%",background:BRAND.light,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,flexShrink:0}}>
+                  {s.chi==="Sistema"?"🖥️":s.chi==="AI Engine"?"🤖":"👤"}
+                </div>
+                <div style={{flex:1}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:2}}>
+                    <span style={{fontSize:12,fontWeight:600}}>{s.chi}</span>
+                    <span style={{fontSize:11,...C.mono,color:"var(--mut)"}}>{s.ts}</span>
+                  </div>
+                  <div style={{fontSize:12,color:"var(--mut)",lineHeight:1.5}}>{s.azione}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── AVVISI DI PAGAMENTO ───────────────────────────────────────
+function AvvisiList({ toast, bonifici, setBonifici }) {
+  const [q, setQ]   = useState("");
+  const [sf, setSf] = useState("");
+  const [sc, setSc] = useState("");
+  const [open, setOpen]               = useState(null);
+  const [avvisoDetailId, setAvvisoDetailId] = useState(null);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo,   setDateTo]   = useState("");
+
+const flt = AVVISI.filter(a=>{
+    if (sf && a.stato !== sf) return false;
+    if (sc && a.clienteId !== sc) return false;
+    if (!inRange(a.dataRicezione, dateFrom, dateTo)) return false;
+    if (q && !a.id.toLowerCase().includes(q.toLowerCase())
+          && !a.cliente.toLowerCase().includes(q.toLowerCase())) return false;
+    return true;
+  });
+  const pager = usePager(flt, 20);
+  useEffect(()=>{ pager.reset(); }, [sf, sc, q, dateFrom, dateTo]);
+
+  const statiOCR = {
+    "Da elaborare OCR":      {col:"#1549a0",bg:"#e3eefe",ico:"🔍"},
+    "Da elaborare template": {col:"#6418a0",bg:"#f0e8fc",ico:"📐"},
+    "Da associare bonifico": {col:"#a85e00",bg:"#fff8e1",ico:"🔗"},
+    "Associato a bonifico":  {col:"#1a6b2e",bg:"#e6f4ea",ico:"✅"},
+  };
+
+  if (avvisoDetailId) return (
+    <AvvisoDetail
+      id={avvisoDetailId}
+      onBack={()=>setAvvisoDetailId(null)}
+      toast={toast}
+      bonifici={BONIFICI_INIT}
+      setBonifici={setBonifici}
+    />
+  );
+
+  return (
+    <div>
+      <div style={{marginBottom:14,display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+        <div>
+          <div style={{fontSize:18,fontWeight:600}}>Avvisi di Pagamento</div>
+          <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>
+            {AVVISI.length} avvisi · € {eur(AVVISI.reduce((s,a)=>s+a.importo,0))} totali
+          </div>
+        </div>
+        <div style={{display:"flex",gap:8}}>
+          <button onClick={()=>toast.show("Upload A.P. — usa la sezione Upload")} style={C.btnOut}>⬆️ Upload A.P.</button>
+          <button onClick={()=>toast.show("Export Excel generato")} style={C.btnOut}>📥 Export</button>
+        </div>
+      </div>
+
+      <div style={C.card}>
+        <div style={{display:"flex",gap:7,padding:"9px 12px",borderBottom:"1px solid var(--bor)",flexWrap:"wrap",alignItems:"center"}}>
+          <input placeholder="Cerca ID avviso, cliente…" value={q} onChange={e=>setQ(e.target.value)}
+            style={{...C.inp,width:200,padding:"5px 9px",fontSize:12}}/>
+          <select value={sf} onChange={e=>setSf(e.target.value)} style={C.sel}>
+            <option value="">Tutti gli stati</option>
+            {["Da elaborare OCR","Da elaborare template","Da associare bonifico","Associato a bonifico"].map(s=>(
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+          <select value={sc} onChange={e=>setSc(e.target.value)} style={C.sel}>
+            <option value="">Tutti i clienti</option>
+            {CLIENTI.map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}
+          </select>
+          <DateRangeFilter from={dateFrom} to={dateTo} setFrom={setDateFrom} setTo={setDateTo} label="Ricezione"/>
+          {(q||sf||sc||dateFrom||dateTo) && (
+            <button onClick={()=>{setQ("");setSf("");setSc("");setDateFrom("");setDateTo("");}}
+              style={{background:"none",border:"none",color:BRAND.accent,fontSize:12,fontWeight:500,cursor:"pointer"}}>Reset</button>
+          )}
+          <span style={{marginLeft:"auto",fontSize:11,color:"var(--mut)"}}>{flt.length} risultati</span>
+        </div>
+
+        <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5}}>
+          <thead>
+            <tr>{["ID Avviso","Data ricezione","Cliente","Canale","Importo","N. Fatture","Bonifico","Stato",""].map(h=>(
+              <th key={h} style={C.th}>{h}</th>
+            ))}</tr>
+          </thead>
+          <tbody>
+            {pager.slice.map(a=>{
+              const st = statiOCR[a.stato]||{col:"#6b7a8d",bg:"#f1f3f5",ico:"•"};
+              const isOpen = open===a.id;
+              return (
+                <Fragment key={a.id}>
+                  <tr style={{background:isOpen?"var(--bl)":undefined}}>
+                    <td style={{...C.td,...C.mono,fontWeight:500,color:"#1e3a5f"}}>{a.id}</td>
+                    <td style={{...C.td,...C.mono,fontSize:11,color:"var(--mut)"}}>{a.dataRicezione}</td>
+                    <td style={C.td}>{a.cliente}</td>
+                    <td style={C.td}>
+                      <span style={C.bdg("#f1f3f5","#6b7a8d")}>{a.canale}</span>
+                    </td>
+                    <td style={{...C.td,...C.mono,fontWeight:600}}>€ {eur(a.importo)}</td>
+                    <td style={{...C.td,textAlign:"center"}}>{a.nFatture>0?a.nFatture:"—"}</td>
+                    <td style={C.td}>
+                      {a.bonifico
+                        ? <span style={C.bdg("#e3eefe","#1549a0")}>💳 {a.bonifico}</span>
+                        : <span style={{fontSize:11,color:"var(--sub)"}}>—</span>
+                      }
+                    </td>
+                    <td style={C.td}>
+                      <span style={C.bdg(st.bg,st.col)}>{st.ico} {a.stato}</span>
+                    </td>
+                    <td style={C.td}>
+                      <div style={{display:"flex",gap:5}}>
+                        <button onClick={()=>setAvvisoDetailId(a.id)}
+                          style={C.btnSm(BRAND.color)}>
+                          Gestisci
+                        </button>
+                        <button onClick={()=>setOpen(isOpen?null:a.id)}
+                          style={C.btnSm(isOpen?BRAND.color:BRAND.light,isOpen?"#fff":BRAND.color)}>
+                          {isOpen?"Chiudi":"Preview"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  {isOpen && (
+                    <tr>
+                      <td colSpan={9} style={{padding:0,background:"#f8f9fb"}}>
+                        <div style={{padding:"14px 16px 16px"}}>
+                          <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12,marginBottom:12}}>
+                            <Fld label="ID Avviso"      value={a.id}/>
+                            <Fld label="Cliente"        value={a.cliente}/>
+                            <Fld label="Importo"        value={`€ ${eur(a.importo)}`}/>
+                            <Fld label="Fatture OCR"    value={a.nFatture>0?`${a.nFatture} estratte`:"Nessuna"}/>
+                          </div>
+                          <div style={{display:"flex",gap:8}}>
+                            {a.stato==="Da elaborare OCR" && (
+                              <button onClick={()=>toast.show(`Rielaborazione OCR avviata per ${a.id}`)}
+                                style={C.btn(BRAND.color)}>🔍 Avvia OCR</button>
+                            )}
+                            {a.stato==="Da elaborare template" && (
+                              <button onClick={()=>toast.show(`Template applicato per ${a.id}`)}
+                                style={C.btn(BRAND.color)}>📐 Applica Template</button>
+                            )}
+                            {a.stato==="Da associare bonifico" && (
+                              <button onClick={()=>toast.show(`Ricerca bonifico avviata per ${a.id}`)}
+                                style={C.btn("#a85e00")}>🔗 Associa Bonifico</button>
+                            )}
+                            <button onClick={()=>toast.show("PDF aperto")}
+                              style={C.btnOut}>📄 Visualizza PDF</button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+            {flt.length===0 && (
+              <tr><td colSpan={9} style={{...C.td,textAlign:"center",padding:32,color:"var(--mut)"}}>
+                Nessun avviso corrisponde ai filtri.
+              </td></tr>
+            )}
+          </tbody>
+        </table>
+        <Pager pg={pager.pg} totPg={pager.totPg} setPg={pager.setPg} total={pager.total}/>
+      </div>
+    </div>
+  );
+}
+
+// ── PARTITE APERTE ────────────────────────────────────────────
+function PartiteList({ toast }) {
+  const [q, setQ]   = useState("");
+  const [sf, setSf] = useState("");
+  const [sc, setSc] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo,   setDateTo]   = useState("");
+
+  const flt = PARTITE.filter(p=>{
+    if (sf && p.stato !== sf) return false;
+    if (sc && p.clienteId !== sc) return false;
+    if (!inRange(p.dataFattura, dateFrom, dateTo)) return false;
+    if (q && !p.id.toLowerCase().includes(q.toLowerCase())
+          && !p.fattura.toLowerCase().includes(q.toLowerCase())
+          && !p.cliente.toLowerCase().includes(q.toLowerCase())) return false;
+    return true;
+  });
+
+  const totFlt = flt.reduce((s,p)=>s+p.importo,0);
+  const pager = usePager(flt, 20);
+  useEffect(()=>{ pager.reset(); }, [sf, sc, q, dateFrom, dateTo]);
+
+  return (
+    <div>
+      <div style={{marginBottom:14,display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+        <div>
+          <div style={{fontSize:18,fontWeight:600}}>Partite Aperte</div>
+          <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>
+            {PARTITE.length} partite · € {eur(PARTITE.reduce((s,p)=>s+p.importo,0))} totali
+          </div>
+        </div>
+        <div style={{display:"flex",gap:8}}>
+          <button onClick={()=>toast.show("Upload partite — usa la sezione Upload")} style={C.btnOut}>⬆️ Upload</button>
+          <button onClick={()=>toast.show("Export Excel generato")} style={C.btnOut}>📥 Export</button>
+        </div>
+      </div>
+
+      <div style={C.card}>
+        <div style={{display:"flex",gap:7,padding:"9px 12px",borderBottom:"1px solid var(--bor)",flexWrap:"wrap",alignItems:"center"}}>
+          <input placeholder="Cerca partita, fattura, cliente…" value={q} onChange={e=>setQ(e.target.value)}
+            style={{...C.inp,width:220,padding:"5px 9px",fontSize:12}}/>
+          <select value={sf} onChange={e=>setSf(e.target.value)} style={C.sel}>
+            <option value="">Tutti gli stati</option>
+            {["Da riconciliare","Parzialmente riconciliata","Riconciliata"].map(s=>(
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+          <select value={sc} onChange={e=>setSc(e.target.value)} style={C.sel}>
+            <option value="">Tutti i clienti</option>
+            {CLIENTI.map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}
+          </select>
+          <DateRangeFilter from={dateFrom} to={dateTo} setFrom={setDateFrom} setTo={setDateTo} label="Fattura"/>
+          {(q||sf||sc||dateFrom||dateTo) && (
+            <button onClick={()=>{setQ("");setSf("");setSc("");setDateFrom("");setDateTo("");}}
+              style={{background:"none",border:"none",color:BRAND.accent,fontSize:12,fontWeight:500,cursor:"pointer"}}>Reset</button>
+          )}
+          <span style={{marginLeft:"auto",fontSize:11,color:"var(--mut)"}}>{flt.length} risultati · € {eur(totFlt)}</span>
+        </div>
+
+        <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5}}>
+          <thead>
+            <tr>{["ID Partita","Fattura","Tipo","Cliente","Data fattura","Importo","Importo parz.","Bonifico","Stato"].map(h=>(
+              <th key={h} style={C.th}>{h}</th>
+            ))}</tr>
+          </thead>
+          <tbody>
+            {pager.slice.map(p=>(
+              <tr key={p.id}>
+                <td style={{...C.td,...C.mono,fontWeight:500,color:"#1e3a5f"}}>{p.id}</td>
+                <td style={{...C.td,...C.mono}}>{p.fattura}</td>
+                <td style={C.td}>
+                  <span style={C.bdg(p.tipoDoc==="NC"?"#fce8e8":"#e3eefe",p.tipoDoc==="NC"?"#b71c1c":"#1549a0")}>
+                    {p.tipoDoc}
+                  </span>
+                </td>
+                <td style={C.td}>{p.cliente}</td>
+                <td style={{...C.td,...C.mono,fontSize:11,color:"var(--mut)"}}>{p.dataFattura}</td>
+                <td style={{...C.td,...C.mono,fontWeight:600}}>€ {eur(p.importo)}</td>
+                <td style={{...C.td,...C.mono,color:p.importoParz>0?"#a85e00":"var(--sub)"}}>
+                  {p.importoParz>0?`€ ${eur(p.importoParz)}`:"—"}
+                </td>
+                <td style={C.td}>
+                  {p.bonifico
+                    ? <span style={C.bdg("#e3eefe","#1549a0")}>💳 {p.bonifico}</span>
+                    : <span style={{fontSize:11,color:"var(--sub)"}}>—</span>
+                  }
+                </td>
+                <td style={C.td}><SBadge s={p.stato}/></td>
+              </tr>
+            ))}
+            {flt.length===0 && (
+              <tr><td colSpan={9} style={{...C.td,textAlign:"center",padding:32,color:"var(--mut)"}}>
+                Nessuna partita corrisponde ai filtri.
+              </td></tr>
+            )}
+          </tbody>
+        </table>
+
+        {flt.length>0 && (
+          <div style={{padding:"8px 14px",borderTop:"1px solid var(--bor)",display:"flex",justifyContent:"flex-end",fontSize:12,color:"var(--mut)"}}>
+            <span>Totale filtrato: <strong style={{color:"var(--txt)",...C.mono,marginLeft:6}}>€ {eur(totFlt)}</strong></span>
+            <Pager pg={pager.pg} totPg={pager.totPg} setPg={pager.setPg} total={pager.total}/>
+              </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── ESPORTAZIONE SAP ──────────────────────────────────────────
+function EsportazioneList({ toast }) {
+  const [sf, setSf] = useState("");
+
+  const flt = ESPORTAZIONI.filter(e=> !sf || e.stato===sf);
+  const pager = usePager(flt, 20);
+  useEffect(()=>{ pager.reset(); }, [sf]);
+  const totOk = ESPORTAZIONI.filter(e=>e.stato==="Completato").reduce((s,e)=>s+e.importo,0);
+
+  return (
+    <div>
+      <div style={{marginBottom:14,display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+        <div>
+          <div style={{fontSize:18,fontWeight:600}}>Esportazione SAP</div>
+          <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>
+            {ESPORTAZIONI.length} log · € {eur(totOk)} esportati con successo
+          </div>
+        </div>
+        <button onClick={()=>toast.show("Export log generato")} style={C.btnOut}>📥 Export log</button>
+      </div>
+
+      {/* KPI mini */}
+      <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12,marginBottom:14}}>
+        {[
+          [ESPORTAZIONI.filter(e=>e.stato==="Completato").length, "Completati con successo", "#1a6b2e"],
+          [ESPORTAZIONI.filter(e=>e.stato==="Fallito").length,    "Falliti",                 "#b71c1c"],
+          [eur(totOk),                                             "Importo trasmesso a SAP", BRAND.color],
+        ].map(([val,label,col],i)=>(
+          <div key={i} style={{...C.card,padding:"13px 15px"}}>
+            <div style={{fontSize:i===2?15:22,fontWeight:700,fontFamily:"'IBM Plex Mono',monospace",color:col,lineHeight:1.15}}>
+              {i===2?"€ ":""}{val}
+            </div>
+            <div style={{fontSize:11,color:"var(--mut)",marginTop:3}}>{label}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={C.card}>
+        <div style={{display:"flex",gap:7,padding:"9px 12px",borderBottom:"1px solid var(--bor)",alignItems:"center"}}>
+          <select value={sf} onChange={e=>setSf(e.target.value)} style={C.sel}>
+            <option value="">Tutti gli stati</option>
+            <option>Completato</option>
+            <option>Fallito</option>
+          </select>
+          {sf && (
+            <button onClick={()=>setSf("")}
+              style={{background:"none",border:"none",color:BRAND.accent,fontSize:12,fontWeight:500,cursor:"pointer"}}>Reset</button>
+          )}
+          <span style={{marginLeft:"auto",fontSize:11,color:"var(--mut)"}}>{flt.length} risultati</span>
+        </div>
+
+        <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5}}>
+          <thead>
+            <tr>{["ID Export","Bonifico","Cliente","Importo","Data invio","N. Partite","Chiavi SAP","Rif. SAP","Stato",""].map(h=>(
+              <th key={h} style={C.th}>{h}</th>
+            ))}</tr>
+          </thead>
+          <tbody>
+            {pager.slice.map(e=>(
+              <tr key={e.id}>
+                <td style={{...C.td,...C.mono,fontSize:11,color:"#1e3a5f"}}>{e.id}</td>
+                <td style={{...C.td,...C.mono,fontWeight:500}}>{e.bonifico}</td>
+                <td style={C.td}>{e.cliente}</td>
+                <td style={{...C.td,...C.mono,fontWeight:600}}>€ {eur(e.importo)}</td>
+                <td style={{...C.td,...C.mono,fontSize:11,color:"var(--mut)"}}>{e.dataInvio}</td>
+                <td style={{...C.td,textAlign:"center"}}>{e.nPartite||"—"}</td>
+                <td style={{...C.td,fontSize:11,color:"var(--mut)"}}>{e.chiavi}</td>
+                <td style={{...C.td,...C.mono,fontSize:11}}>
+                  {e.rifSAP||<span style={{color:"var(--sub)"}}>—</span>}
+                </td>
+                <td style={C.td}><SBadge s={e.stato}/></td>
+                <td style={C.td}>
+                  {e.stato==="Completato" ? (
+                    <button onClick={()=>toast.show(`XML scaricato per ${e.id}`)}
+                      style={C.btnSm(BRAND.light,BRAND.color)}>⬇ XML</button>
+                  ) : (
+                    <button onClick={()=>toast.show(`Reinvio avviato per ${e.id}`)}
+                      style={C.btnSm("#fce8e8","#b71c1c")}>↺ Reinvia</button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <Pager pg={pager.pg} totPg={pager.totPg} setPg={pager.setPg} total={pager.total}/>
+
+        {/* Dettaglio errore inline */}
+        {ESPORTAZIONI.filter(e=>e.errore).map(e=>(
+          <div key={e.id} style={{margin:"0 12px 12px",padding:"10px 14px",background:"#fce8e8",borderRadius:8,border:"1px solid #f0b4b4",fontSize:12,color:"#b71c1c"}}>
+            ❌ <strong>{e.id}</strong> — {e.errore}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── BONIFICI DETAIL ───────────────────────────────────────────
+function BonificiDetail({ id, bonifici, setBonifici, onBack, toast }) {
+  const bon = bonifici.find(b=>b.id===id);
+  const [tab, setTab] = useState("riepilogo");
+  const [nota, setNota] = useState("");
+    useKeyboard({
+    Escape: onBack,
+    Enter:  canConferma && !isReadOnly() ? doConferma : undefined,
+  });
+
+  if (!bon) return <div style={{padding:32,color:"var(--mut)"}}>Bonifico non trovato.</div>;
+
+  const partiteBon = PARTITE.filter(p=>bon.partite.map(x=>x.partitaId).includes(p.id));
+  const avvisoBon  = AVVISI.find(a=>a.id===bon.avviso);
+  const esport     = ESPORTAZIONI.find(e=>e.bonifico===bon.id);
+  const cliente    = CLIENTI.find(c=>c.id===bon.clienteId);
+
+  const canConferma = bon.stato==="Associato";
+  const canChiudi   = bon.stato==="Chiuso";
+
+  const doConferma = () => {
+    setBonifici(prev=>prev.map(b=>b.id===id?{
+      ...b, stato:"Chiuso",
+      storico:[...b.storico,{ts:nowStr(),chi:ME.nome[0]+"."+ME.cognome.toLowerCase(),azione:"Proposta confermata — dati inviati a SAP"}]
+    }:b));
+    toast.show("Bonifico confermato — trasmesso a SAP.");
+  };
+
+  const addNota = () => {
+    if (!nota.trim()) return;
+    setBonifici(prev=>prev.map(b=>b.id===id?{
+      ...b,
+      storico:[...b.storico,{ts:nowStr(),chi:ME.nome[0]+"."+ME.cognome.toLowerCase(),azione:`Nota: ${nota.trim()}`}]
+    }:b));
+    setNota("");
+    toast.show("Nota aggiunta.");
+  };
+
+  const TABS = [
+    {key:"riepilogo",  label:"Riepilogo"},
+    {key:"partite",    label:`Partite (${bon.partite.length})`},
+    {key:"avviso",     label:"Avviso Pagamento"},
+    {key:"ai",         label:"AI Trail"},
+    {key:"storico",    label:"Storico"},
+    {key:"esportazione",label:"Esportazione SAP"},
+    {key:"note",       label:"Note"},
+  ];
+
+  const statoColor = {
+    "Chiuso":"#1a6b2e","Associato":"#a85e00",
+    "Non associato":"#b71c1c","Da associare A.P.":"#b71c1c","Importato":"#1549a0"
+  };
+
+  return (
+    <div>
+      {/* Back + Header */}
+      <div style={{marginBottom:14}}>
+        <Breadcrumb steps={[
+         {label:"Ricerca Bonifici", onClick: onBack},
+         {label: bon.id},
+        ]}/>  
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",flexWrap:"wrap",gap:8}}>
+          <div>
+            <div style={{fontSize:18,fontWeight:600,fontFamily:"'IBM Plex Mono',monospace"}}>{bon.id}</div>
+            <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>{bon.clienteNome} · {bon.dataRicezione}</div>
+          </div>
+          <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+            <SBadge s={bon.stato}/>
+            <span style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:15,fontWeight:700,color:BRAND.color}}>€ {eur(bon.importo)}</span>
+            {canConferma && (
+              <BtnAzione onClick={doConferma} style={C.btn("#1a6b2e")}
+                readOnlyMsg="Conferma non disponibile in modalità revisione">
+                ✔ Conferma & Invia SAP
+              </BtnAzione> 
+            )}
+            {canChiudi && (
+              <span style={C.bdg("#e6f4ea","#1a6b2e")}>✔ Esportato SAP</span>
+            )}
+            <button onClick={()=>toast.show("Export PDF generato")} style={C.btnOut}>📄 Export PDF</button>
+          </div>
+        </div>
+      </div>
+
+      {/* Tab bar */}
+      <div style={{display:"flex",gap:2,borderBottom:"2px solid var(--bor)",marginBottom:16,flexWrap:"wrap"}}>
+        {TABS.map(t=>(
+          <button key={t.key} onClick={()=>setTab(t.key)}
+            style={{background:"none",border:"none",cursor:"pointer",padding:"7px 14px",fontSize:12.5,fontWeight:tab===t.key?600:400,color:tab===t.key?BRAND.color:"var(--mut)",borderBottom:tab===t.key?`2px solid ${BRAND.color}`:"2px solid transparent",marginBottom:-2,fontFamily:"inherit",whiteSpace:"nowrap"}}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* TAB: Riepilogo */}
+      {tab==="riepilogo" && (
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
+          <div style={C.card}>
+            <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Dati bonifico</span></div>
+            <div style={{padding:16,display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+              <Fld label="ID Bonifico"     value={bon.id}/>
+              <Fld label="Data ricezione"  value={bon.dataRicezione}/>
+              <Fld label="Data valuta"     value={bon.dataValuta}/>
+              <Fld label="Importo"         value={`€ ${eur(bon.importo)} ${bon.valuta}`}/>
+              <Fld label="Conto"           value={CONTI.find(c=>c.id===bon.contoId)?.banca+" — "+CONTI.find(c=>c.id===bon.contoId)?.filiale}/>
+              <Fld label="Giorni aperti"   value={`${bon.giorniAperti} giorni`}/>
+              <div style={{gridColumn:"1/-1"}}>
+                <Fld label="Ordinante" value={bon.ordinante}/>
+              </div>
+              <div style={{gridColumn:"1/-1"}}>
+                <Fld label="Avviso di pagamento" value={bon.avviso||"Non presente"}/>
+              </div>
+            </div>
+          </div>
+          <div style={C.card}>
+            <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Cliente</span></div>
+            <div style={{padding:16,display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+              {cliente ? (
+                <>
+                  <Fld label="Codice"        value={cliente.codice}/>
+                  <Fld label="P.IVA"         value={cliente.piva}/>
+                  <div style={{gridColumn:"1/-1"}}>
+                    <Fld label="Ragione sociale" value={cliente.nome}/>
+                  </div>
+                  <div style={{gridColumn:"1/-1"}}>
+                    <div style={C.lbl}>Keywords matching</div>
+                    <div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:4}}>
+                      {cliente.keywords.map(k=>(
+                        <span key={k} style={C.bdg(BRAND.light,BRAND.color)}>{k}</span>
+                      ))}
+                    </div>
+                  </div>
+                  <Fld label="Template AP"    value={`${cliente.nTemplateAP} configurati`}/>
+                  <Fld label="Partite aperte" value={`${cliente.nPartiteAperte} attive`}/>
+                </>
+              ) : (
+                <div style={{gridColumn:"1/-1",color:"var(--mut)",fontSize:12}}>Cliente non censito in anagrafica.</div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Partite */}
+      {tab==="partite" && (
+        <div style={C.card}>
+          <div style={C.cardHd}>
+            <span style={{fontSize:13,fontWeight:500}}>Partite abbinate</span>
+            <span style={{fontSize:12,color:"var(--mut)"}}>Totale: € {eur(bon.partite.reduce((s,p)=>s+p.importo,0))}</span>
+          </div>
+          {bon.partite.length===0 ? (
+            <div style={{padding:32,textAlign:"center",color:"var(--mut)",fontSize:12}}>
+              Nessuna partita abbinata a questo bonifico.
+            </div>
+          ) : (
+            <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5}}>
+              <thead>
+                <tr>{["Partita","Fattura","Tipo","Importo fattura","Abbinato","Stato"].map(h=><th key={h} style={C.th}>{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {bon.partite.map(p=>(
+                  <tr key={p.partitaId}>
+                    <td style={{...C.td,...C.mono,fontWeight:500}}>{p.partitaId}</td>
+                    <td style={{...C.td,...C.mono}}>{p.fattura}</td>
+                    <td style={C.td}><SBadge s={p.tipoDoc==="FT"?"Operatore":"Viewer"}/></td>
+                    <td style={{...C.td,...C.mono,fontWeight:600}}>€ {eur(p.importo)}</td>
+                    <td style={{...C.td,...C.mono,fontWeight:600,color:"#1a6b2e"}}>€ {eur(p.abbinato)}</td>
+                    <td style={C.td}><SBadge s={p.stato}/></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {/* TAB: Avviso */}
+      {tab==="avviso" && (
+        <div style={C.card}>
+          <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Avviso di Pagamento collegato</span></div>
+          <div style={{padding:16}}>
+            {avvisoBon ? (
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:14}}>
+                <Fld label="ID Avviso"       value={avvisoBon.id}/>
+                <Fld label="Data ricezione"  value={avvisoBon.dataRicezione}/>
+                <Fld label="Canale"          value={avvisoBon.canale}/>
+                <Fld label="Cliente"         value={avvisoBon.cliente}/>
+                <Fld label="Importo"         value={`€ ${eur(avvisoBon.importo)}`}/>
+                <Fld label="N. fatture"      value={`${avvisoBon.nFatture} estratte da OCR`}/>
+                <div style={{gridColumn:"1/-1"}}>
+                  <Fld label="Stato"         value={avvisoBon.stato}/>
+                </div>
+              </div>
+            ) : (
+              <div style={{textAlign:"center",padding:32,color:"var(--mut)",fontSize:12}}>
+                <div style={{fontSize:28,marginBottom:8}}>📭</div>
+                Nessun Avviso di Pagamento associato a questo bonifico.<br/>
+                <span style={{fontSize:11}}>Carica manualmente l'A.P. tramite la sezione Upload.</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: AI Trail */}
+      {tab==="ai" && (
+        <div style={C.card}>
+          <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Audit Trail AI</span></div>
+          <div style={{padding:16}}>
+            <AiTrail trail={bon.aiTrail}/>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Storico */}
+      {tab==="storico" && (
+        <div style={C.card}>
+          <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Storico operazioni</span></div>
+          <div style={{padding:16}}>
+            {bon.storico.map((s,i)=>(
+              <div key={i} style={{display:"flex",gap:12,paddingBottom:12,marginBottom:12,borderBottom:i<bon.storico.length-1?"1px solid var(--bor)":"none"}}>
+                <div style={{width:32,height:32,borderRadius:"50%",background:BRAND.light,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,flexShrink:0}}>
+                  {s.chi==="Sistema"?"🖥️":s.chi==="AI Engine"?"🤖":"👤"}
+                </div>
+                <div style={{flex:1}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:2}}>
+                    <span style={{fontSize:12,fontWeight:600,color:"var(--txt)"}}>{s.chi}</span>
+                    <span style={{fontSize:11,...C.mono,color:"var(--mut)"}}>{s.ts}</span>
+                  </div>
+                  <div style={{fontSize:12,color:"var(--mut)",lineHeight:1.5}}>{s.azione}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Esportazione SAP */}
+      {tab==="esportazione" && (
+        <div style={C.card}>
+          <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Esportazione SAP</span></div>
+          <div style={{padding:16}}>
+            {esport ? (
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:14}}>
+                <Fld label="ID Export"      value={esport.id}/>
+                <Fld label="Data invio"     value={esport.dataInvio}/>
+                <Fld label="Stato"          value={esport.stato}/>
+                <Fld label="Riferimento SAP" value={esport.rifSAP||"—"}/>
+                <Fld label="N. partite"     value={`${esport.nPartite}`}/>
+                <Fld label="Chiavi contabili" value={esport.chiavi}/>
+                {esport.errore && (
+                  <div style={{gridColumn:"1/-1",padding:"10px 12px",background:"#fce8e8",borderRadius:8,border:"1px solid #f0b4b4",fontSize:12,color:"#b71c1c"}}>
+                    ❌ Errore: {esport.errore}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div style={{textAlign:"center",padding:32,color:"var(--mut)",fontSize:12}}>
+                <div style={{fontSize:28,marginBottom:8}}>📤</div>
+                Nessuna esportazione SAP registrata per questo bonifico.<br/>
+                {canConferma && <span style={{color:BRAND.accent,cursor:"pointer",fontSize:11}} onClick={doConferma}>Conferma il bonifico per avviare l'esportazione →</span>}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Note */}
+      {tab==="note" && (
+        <div style={C.card}>
+          <div style={C.cardHd}><span style={{fontSize:13,fontWeight:500}}>Note operative</span></div>
+          <div style={{padding:16}}>
+            <div style={{marginBottom:12}}>
+              <label style={C.lbl}>Aggiungi nota</label>
+              <div style={{display:"flex",gap:8,marginTop:4}}>
+                <input
+                  value={nota} onChange={e=>setNota(e.target.value)}
+                  onKeyDown={e=>e.key==="Enter"&&addNota()}
+                  placeholder="Scrivi una nota operativa…"
+                  style={{...C.inp,flex:1}}
+                />
+                <BtnAzione onClick={addNota} style={C.btn(BRAND.color)}
+                  readOnlyMsg="Note non disponibili in modalità revisione">
+                  Aggiungi
+                </BtnAzione>  
+              </div>
+            </div>
+            <div style={{borderTop:"1px solid var(--bor)",paddingTop:12}}>
+              {bon.storico.filter(s=>s.azione.startsWith("Nota:")).length===0 ? (
+                <div style={{color:"var(--mut)",fontSize:12,textAlign:"center",padding:16}}>Nessuna nota presente.</div>
+              ) : (
+                bon.storico.filter(s=>s.azione.startsWith("Nota:")).map((s,i)=>(
+                  <div key={i} style={{padding:"8px 12px",background:"var(--bl)",borderRadius:8,marginBottom:8,border:"1px solid var(--bor)"}}>
+                    <div style={{fontSize:11,color:"var(--mut)",marginBottom:2}}>{s.chi} · {s.ts}</div>
+                    <div style={{fontSize:12.5,color:"var(--txt)"}}>{s.azione.replace("Nota:","").trim()}</div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── BONIFICI LIST ─────────────────────────────────────────────
+function BonificiList({ bonifici, setBonifici, onOpen, toast }) {
+  const [q, setQ]       = useState("");
+  const [sf, setSf]     = useState("");
+  const [scli, setScli] = useState("");
+  const [scc, setScc]   = useState("");
+
+  const [trailOpen, setTrailOpen] = useState({});
+  const [selected, setSelected]   = useState([]);
+  const [dateFrom, setDateFrom]   = useState("");
+  const [dateTo,   setDateTo]     = useState("");
+
+  const togT   = id => setTrailOpen(t=>({...t,[id]:!t[id]}));
+  const togSel = id => setSelected(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);
+  const selAll = ids => setSelected(ids);
+  const clrSel = ()  => setSelected([]);
+
+  const flt = bonifici.filter(b=>{
+    if (sf   && b.stato      !== sf)             return false;
+    if (scli && b.clienteId  !== scli)           return false;
+    if (scc  && b.contoId    !== scc)            return false;
+    if (!inRange(b.dataRicezione, dateFrom, dateTo)) return false;
+    if (q && !b.id.toLowerCase().includes(q.toLowerCase())
+           && !b.clienteNome.toLowerCase().includes(q.toLowerCase())
+           && !b.ordinante.toLowerCase().includes(q.toLowerCase())) return false;
+    return true;
+  });
+
+  const pager = usePager(flt, 20);
+  useEffect(()=>{ pager.reset(); }, [sf, scli, scc, q, dateFrom, dateTo]);
+  const fltIds = flt.map(b=>b.id);
+  const allSel = fltIds.length>0 && fltIds.every(id=>selected.includes(id));
+
+  const bulkConferma = () => {
+    const ids = selected.filter(id=>{
+      const b = bonifici.find(x=>x.id===id);
+      return b && b.stato==="Associato";
+    });
+    if (!ids.length) { toast.show("Nessun bonifico 'Associato' selezionato per la conferma."); return; }
+    setBonifici(prev=>prev.map(b=>ids.includes(b.id)?{...b,stato:"Chiuso",storico:[...b.storico,{ts:nowStr(),chi:ME.nome[0]+"."+ME.cognome.toLowerCase(),azione:"Confermato in bulk — dati inviati a SAP"}]}:b));
+    toast.show(`${ids.length} bonifici confermati e inviati a SAP.`);
+    clrSel();
+    useEffect(()=>{ pager.reset(); }, [sf, scli, scc, q, dateFrom, dateTo]);
+  };
+
+  const statoCol = {
+    "Chiuso":              "#1a6b2e",
+    "Associato":           "#a85e00",
+    "Non associato":       "#b71c1c",
+    "Da associare A.P.":   "#b71c1c",
+    "Importato":           "#1549a0",
+  };
+
+  return (
+    <div>
+      {/* Header */}
+      <div style={{marginBottom:14,display:"flex",justifyContent:"space-between",alignItems:"flex-start",flexWrap:"wrap",gap:8}}>
+        <div>
+          <div style={{fontSize:18,fontWeight:600}}>Ricerca Bonifici</div>
+          <div style={{fontSize:12,color:"var(--mut)",marginTop:2}}>
+            {bonifici.length} movimenti · € {eur(bonifici.reduce((s,b)=>s+b.importo,0))} totali
+          </div>
+        </div>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+          {selected.length>0 && (
+            <BtnAzione onClick={bulkConferma} style={C.btn("#1a6b2e")}
+            readOnlyMsg="Conferma non disponibile in modalità revisione">
+              ✔ Conferma selezionati ({selected.length})
+            </BtnAzione>
+          )}
+          <button onClick={()=>toast.show("Export Excel generato")} style={C.btnOut}>📥 Export Excel</button>
+          <button onClick={()=>toast.show("Rielabora avviato — disponibile tra 3h")} style={C.btnOut}>🔄 Rielabora</button>
+        </div>
+      </div>
+
+      <div style={C.card}>
+        {/* Filtri */}
+        <div style={{display:"flex",gap:7,padding:"9px 12px",borderBottom:"1px solid var(--bor)",flexWrap:"wrap",alignItems:"center"}}>
+          <input
+            placeholder="Cerca ID, cliente, ordinante…"
+            value={q} onChange={e=>setQ(e.target.value)}
+            style={{...C.inp,width:220,padding:"5px 9px",fontSize:12}}
+          />
+          <select value={sf} onChange={e=>setSf(e.target.value)} style={C.sel}>
+            <option value="">Tutti gli stati</option>
+            {["Non associato","Da associare A.P.","Importato","Associato","Chiuso"].map(s=>(
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+          <select value={scli} onChange={e=>setScli(e.target.value)} style={C.sel}>
+            <option value="">Tutti i clienti</option>
+            {CLIENTI.map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}
+          </select>
+          <select value={scc} onChange={e=>setScc(e.target.value)} style={C.sel}>
+            <option value="">Tutti i conti</option>
+            {CONTI.map(c=><option key={c.id} value={c.id}>{c.banca} — {c.filiale}</option>)}
+          </select>
+          <DateRangeFilter from={dateFrom} to={dateTo} setFrom={setDateFrom} setTo={setDateTo} label="Ricezione"/>
+          {(q||sf||scli||scc||dateFrom||dateTo) && (
+            <button onClick={()=>{setQ("");setSf("");setScli("");setScc("");setDateFrom("");setDateTo("");}}
+              style={{background:"none",border:"none",color:BRAND.accent,fontSize:12,fontWeight:500,cursor:"pointer"}}>
+              Reset tutto
+            </button>
+          )}
+          <span style={{marginLeft:"auto",fontSize:11,color:"var(--mut)"}}>{flt.length} risultati</span>
+        </div>
+
+        {/* Tabella */}
+        <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5}}>
+          <thead>
+            <tr>
+              <th style={C.th}>
+                <input type="checkbox" checked={allSel}
+                  onChange={()=>allSel?clrSel():selAll(fltIds)}
+                  style={{cursor:"pointer"}}
+                />
+              </th>
+              <th style={C.th}></th>
+              {["ID","Data","Cliente","Conto","Importo","A.P.","Stato","Giorni","Azioni"].map(h=>(
+                <th key={h} style={C.th}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {pager.slice.map(b=>{
+              const isOpen = trailOpen[b.id];
+              const isSel  = selected.includes(b.id);
+              const urgente = ["Non associato","Da associare A.P."].includes(b.stato) && b.giorniAperti>=7;
+              return (
+                <Fragment key={b.id}>
+                  <tr style={{background:isSel?"#f0f5ff":isOpen?"var(--bl)":undefined}}>
+                    <td style={C.td}>
+                      <input type="checkbox" checked={isSel} onChange={()=>togSel(b.id)} style={{cursor:"pointer"}}/>
+                    </td>
+                    <td style={C.td}>
+                      <button onClick={()=>togT(b.id)}
+                        style={{background:"none",border:"none",cursor:"pointer",color:isOpen?BRAND.accent:"var(--sub)",width:20,height:20,display:"flex",alignItems:"center",justifyContent:"center",borderRadius:4,fontSize:11}}>
+                        {isOpen?"▼":"🤖"}
+                      </button>
+                    </td>
+                    <td style={{...C.td,...C.mono,fontWeight:500,color:"#1e3a5f"}}>{b.id}</td>
+                    <td style={{...C.td,...C.mono,fontSize:11,color:"var(--mut)"}}>{b.dataRicezione}</td>
+                    <td style={C.td}>
+                      <div style={{fontWeight:500}}>{b.clienteNome}</div>
+                      <div style={{fontSize:10.5,color:"var(--sub)",marginTop:1,...C.mono,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:180}} title={b.ordinante}>{b.ordinante.slice(0,30)}…</div>
+                    </td>
+                    <td style={{...C.td,fontSize:11,color:"var(--mut)"}}>
+                      {CONTI.find(c=>c.id===b.contoId)?.banca||b.contoId}
+                    </td>
+                    <td style={{...C.td,...C.mono,fontWeight:600}}>€ {eur(b.importo)}</td>
+                    <td style={C.td}>
+                      {b.avviso
+                        ? <span style={C.bdg("#e6f4ea","#1a6b2e")}>📧 {b.avviso}</span>
+                        : <span style={{fontSize:11,color:"var(--sub)"}}>—</span>
+                      }
+                    </td>
+                    <td style={C.td}><SBadge s={b.stato}/></td>
+                    <td style={{...C.td,fontWeight:urgente?700:400,color:urgente?"#b71c1c":"var(--txt)"}}>
+                      {b.giorniAperti}g {urgente?"⚠️":""}
+                    </td>
+                    <td style={C.td}>
+                      <button onClick={()=>onOpen(b.id)} style={C.btnSm(BRAND.color)}>Gestisci</button>
+                    </td>
+                  </tr>
+                  {isOpen && (
+                    <tr>
+                      <td colSpan={11} style={{padding:0,background:"#f8f9fb"}}>
+                        <div style={{padding:"10px 12px 12px 48px"}}>
+                          <AiTrail trail={b.aiTrail}/>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+            {flt.length===0 && (
+              <tr>
+                <td colSpan={11} style={{...C.td,textAlign:"center",padding:32,color:"var(--mut)"}}>
+                  Nessun bonifico corrisponde ai filtri applicati.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+
+        {/* Footer totale filtrato */}
+        {flt.length>0 && (
+          <div style={{padding:"8px 14px",borderTop:"1px solid var(--bor)",display:"flex",justifyContent:"flex-end",gap:24,fontSize:12,color:"var(--mut)"}}>
+            <span>Totale filtrato: <strong style={{color:"var(--txt)",fontFamily:"'IBM Plex Mono',monospace"}}>€ {eur(flt.reduce((s,b)=>s+b.importo,0))}</strong></span>
+            <Pager pg={pager.pg} totPg={pager.totPg} setPg={pager.setPg} total={pager.total}/>
+            </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── APP ROOT ─────────────────────────────────────────────────
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App />);
+  </script>
+</body>
+</html>
